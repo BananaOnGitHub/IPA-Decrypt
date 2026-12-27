@@ -115,6 +115,9 @@ bash scripts/build.sh ios
 
 ## 许可证与致谢
 
-项目采用 [GPL-3.0](LICENSE)。第三方组件保留各自版权与许可，详见[依赖清单](docs/DEPENDENCIES.md)。应用信息组织参考 [ipadn](https://github.com/mengangs/ipadn)，实现说明见[界面设计参考](docs/UI_REFERENCE.md)。iOS 深色与着色图标由 [@zclg7766-beep](https://github.com/zclg7766-beep) 设计并贡献（[#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)）。
+- 项目代码采用 [GPL-3.0](LICENSE) 许可。
+- 第三方组件保留各自版权与许可，详见[依赖清单](docs/DEPENDENCIES.md)。
+- 应用信息组织参考 [ipadn](https://github.com/mengangs/ipadn)，实现说明见[界面设计参考](docs/UI_REFERENCE.md)。
+- iOS 深色与着色图标由 [@zclg7766-beep](https://github.com/zclg7766-beep) 原创设计并贡献，详见 [#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)。
 
-如果项目对你有帮助，欢迎 Star 或反馈使用体验。
+如果该项目对你有帮助，欢迎 Star 或反馈使用体验。
