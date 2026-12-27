@@ -20,12 +20,12 @@
 
 | 平台 | App 版本 | 安装包 | 系统要求 |
 | --- | --- | --- | --- |
-| macOS | **1.2.7** | [Apple Silicon DMG](https://github.com/Re13orn/IPA-Decrypt/releases/download/v1.2.8/IPA-Decrypt-macOS-1.2.7-arm64.dmg) | Apple Silicon · macOS 15+ |
-| iOS | **1.1.6** | [未签名 IPA](https://github.com/Re13orn/IPA-Decrypt/releases/download/v1.2.8/IPA-Decrypt-iOS-1.1.6-unsigned.ipa) | iOS 16+ · 安装前需有效签名 |
+| macOS | **1.2.8** | [Apple Silicon DMG](https://github.com/Re13orn/IPA-Decrypt/releases/download/v1.2.9/IPA-Decrypt-macOS-1.2.8-arm64.dmg) | Apple Silicon · macOS 15+ |
+| iOS | **1.1.7** | [未签名 IPA](https://github.com/Re13orn/IPA-Decrypt/releases/download/v1.2.9/IPA-Decrypt-iOS-1.1.7-unsigned.ipa) | iOS 16+ · 安装前需有效签名 |
 
 [所有版本与校验文件](https://github.com/Re13orn/IPA-Decrypt/releases) · [安装指南](docs/INSTALLATION.md)
 
-Mac 当前采用 ad-hoc 签名，**未公证**；文件校验和系统打开方式见安装指南。两端版本独立递增；`v1.2.8` 在处理记录中显示真实 App 版本与构建号、原始 IPA 大小和完整 SHA-256，加入分页、App 图标与元数据标签，精简处理记录操作菜单，并改进应用详情操作与忙碌状态提示。
+Mac 当前采用 ad-hoc 签名，**未公证**；文件校验和系统打开方式见安装指南。两端版本独立递增；`v1.2.9` 在商店请求失败时显示脱敏 Apple 错误码，并保留重试前的原始失败码；iOS 版新增深色与着色应用图标。
 
 ## 界面语言
 

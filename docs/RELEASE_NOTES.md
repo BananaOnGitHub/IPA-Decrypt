@@ -1,52 +1,39 @@
-# IPA Decrypt · macOS 1.2.7 / iOS 1.1.6
+# IPA Decrypt · macOS 1.2.8 / iOS 1.1.7
 
-This release makes Processing History easier to verify and improves App detail interactions on macOS and iOS.
+This maintenance release improves App Store request diagnostics on both platforms and adds dark and tinted app icons on iOS.
 
-## macOS 1.2.7 (build 19)
+## macOS 1.2.8 (build 20)
 
-- Show the real App version and build number read from each IPA's `Info.plist` in Processing History. The values apply to App Store, TestFlight, historical-version and local-import records, persist across launches, backfill legacy records, and can be searched.
-- Show the saved original IPA's actual file size and full SHA-256 digest in each history record. The digest is computed in streaming chunks on a background task, stored with the record, and backfilled for older records without rereading entire packages on every refresh.
-- Promote sharing the App Store link to a standalone button in App details and make version selection an explicit bordered button.
-- Report a clear waiting message when version selection or download is requested while another task is active, instead of ignoring the action.
-- Simplify Processing History actions: Web Sharing now opens one options sheet with an optional **Remove App Store account metadata** toggle, and the remaining menu items are grouped with clearer names for decrypted/original files, FairPlay credentials, and download-account settings.
-- Paginate Processing History with 5, 10, 20, or 30 records per page and previous/next navigation. Extract and cache each app's real icon from the saved IPA, backfill older records on launch, and fall back to store artwork or a muted initial tile only when no standalone icon file is available. Show status, source, version, download account, and original-package size as lightweight wrapping tags with restrained accent colors, use a muted slate-blue for primary history actions, and present the full selectable SHA-256 in a subtle code-style container.
+- Failed store requests now show redacted Apple failure codes and HTTP status values in error messages and failed processing records. This covers free-license acquisition, version lookup and download requests.
+- Preserve the numeric Apple failure code when a `2059` temporarily-unavailable response triggers a fallback purchase attempt that also fails.
 
-## iOS 1.1.6 (build 16)
+## iOS 1.1.7 (build 17)
 
-- Show the real App version and build number from the IPA in Processing History and include them in search.
-- Show original IPA size and full SHA-256 for downloaded and imported packages, backed by the same persistent streaming digest as macOS.
-- Apply the App detail share and version-selection button treatments from the Mac client.
-- Report when the processing queue is busy before starting another version-selection or download request.
-- Paginate Processing History with 5, 10, 20, or 30 records per page. Extract and cache the real app icon from each saved IPA, backfill older records, and use a muted initial tile only when no standalone icon is available, with lightweight wrapping metadata tags and a subtle code-style container for the full selectable SHA-256.
-
-## Why
-
-Release names and store metadata are not enough to identify which build is stored locally. Reading version data from each package and showing its actual size and SHA-256 makes it possible to distinguish versions, compare packages and verify evidence directly from Processing History.
+- Include the same App Store request diagnostics and retry-code preservation as macOS.
+- Add dark and tinted app icon variants for iOS 18 and later appearance modes. The icons were originally designed and contributed by [@zclg7766-beep](https://github.com/zclg7766-beep) ([#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)).
 
 ## Validation
 
 - macOS and iOS Release builds pass.
-- The offline Swift suite covers legacy-record migration, persistent package-digest round trips, streaming SHA-256 computation across a chunk boundary, icon selection from IPA metadata, localization coverage, and existing FairPlay and queue behavior.
-- Existing local history was verified with all 10 cached 120×120 icons, 10/10 independently recomputed SHA-256 matches, and live pagination checks at 5 and 10 rows per page.
-- Packaged macOS startup, offline helper checks and DMG verification pass.
-- The unsigned iOS device package passes installation-resource and platform checks.
+- Go tests cover numeric failure-code classification, fallback retry metadata preservation and redaction of raw error text; the offline Swift suite passes.
+- iOS `Assets.car` contains light, `UIAppearanceDark` and `ISAppearanceTintable` 1024×1024 AppIcon renditions.
+- The packaged macOS app passes ad-hoc signature verification and offline startup/helper checks; the DMG is mounted and verified.
+- The unsigned iOS device IPA passes installation-resource and platform checks.
 - Release source, dependency-lock and installation checks pass.
+- The failure-diagnostic path was verified with synthetic metadata and bridge tests. The account-specific authorization failure reported in #13 was not reproduced with a real account during this release validation.
 
 ## 中文
 
-本次更新改进了两端处理记录与应用详情的使用体验。
+本次维护更新改进了两端的 App Store 请求诊断，并为 iOS 增加深色与着色应用图标。
 
-- 处理记录显示从 IPA `Info.plist` 读取的真实 App 版本与构建号，并支持搜索和旧记录自动补齐。
-- 已下载或导入的原始 IPA 在处理记录中显示实际大小与完整 SHA-256；摘要后台流式计算并持久化，刷新列表不会重复读取整个安装包。
-- 应用详情将商店链接分享提升为独立按钮，并将选择版本改为明确的按钮。
-- 其他任务占用队列时，选择版本或下载会提示等待，不再无响应。
-- 精简 macOS 处理记录的“更多操作”菜单：网页分享合并为单一入口，可在弹窗中选择移除 App Store 账户信息；同时按用途分组，并明确区分解密包、原包、FairPlay 凭据与下载账户设置。
-- 处理记录新增每页 5／10／20／30 条分页与翻页；从原始 IPA 提取并缓存真实 App 图标，旧记录启动后自动补齐，缺少独立图标时回退商店图标或低饱和首字母图标；元数据采用弱化配色的轻量标签，主操作按钮改为低饱和灰蓝，完整 SHA-256 放在低对比代码块中并可选择复制。
+- 商店请求失败时，错误提示与失败任务记录会显示脱敏的 Apple 错误码或 HTTP 状态，覆盖免费授权获取、版本查询与下载请求。
+- Apple 返回 `2059` 临时不可用并触发备用购买参数重试时，如果重试仍失败，会保留首次返回的数字错误码。
+- iOS 1.1.7 同步上述诊断修复，并新增适用于 iOS 18 及以上外观模式的深色与着色图标。图标由 [@zclg7766-beep](https://github.com/zclg7766-beep) 原创设计并贡献（[#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)）。
 
 ## Downloads / 下载
 
-- `IPA-Decrypt-macOS-1.2.7-arm64.dmg` · Apple Silicon · macOS 15+. Ad-hoc signed and not notarized.
-- `IPA-Decrypt-iOS-1.1.6-unsigned.ipa` · iOS 16+. Sign with a method supported by your device before installation.
+- `IPA-Decrypt-macOS-1.2.8-arm64.dmg` · Apple Silicon · macOS 15+. Ad-hoc signed and not notarized.
+- `IPA-Decrypt-iOS-1.1.7-unsigned.ipa` · iOS 16+. Sign with a method supported by your device before installation.
 - `IPA-Decrypt-source.zip` · Source preparation archive. Generated runtime resources must be prepared as described in the build guide.
 - `SHA256SUMS` · SHA-256 checksums for all release assets.
 

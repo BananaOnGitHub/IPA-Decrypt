@@ -1,5 +1,10 @@
 # 更新记录
 
+## v1.2.9 · macOS 1.2.8 (20) / iOS 1.1.7 (17)
+
+- 修复 App Store 请求失败时只显示通用提示的问题。普通商店请求现在会在错误提示与失败任务中显示脱敏诊断，例如 `acquire/request Apple 2059` 或 HTTP 状态；Apple 返回 `2059` 后切换备用参数重试仍失败时，保留首次失败的数字错误码。
+- iOS 新增深色与着色 AppIcon，适配 iOS 18 及以上的深色模式和主屏幕着色外观。图标由 [@zclg7766-beep](https://github.com/zclg7766-beep) 原创设计并贡献，详见 [#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)。
+
 ## v1.2.8 · macOS 1.2.7 (19) / iOS 1.1.6 (16)
 
 - 处理记录新增从 IPA `Info.plist` 读取的真实 App 版本与构建号；下载、TestFlight、本地导入及历史版本任务会持久化版本，旧记录在下次启动时从现有原包自动补齐。列表搜索同时支持这些版本字段。
