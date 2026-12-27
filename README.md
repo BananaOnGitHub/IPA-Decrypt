@@ -115,6 +115,6 @@ For usage questions and ideas, use [Discussions](https://github.com/Re13orn/IPA-
 
 ## License and credits
 
-[GPL-3.0](LICENSE). Third-party components retain their own licenses and notices; see the [dependency inventory](docs/DEPENDENCIES.md). App information layout was informed by [ipadn](https://github.com/mengangs/ipadn); see the [UI reference notes](docs/UI_REFERENCE.md).
+[GPL-3.0](LICENSE). Third-party components retain their own licenses and notices; see the [dependency inventory](docs/DEPENDENCIES.md). App information layout was informed by [ipadn](https://github.com/mengangs/ipadn); see the [UI reference notes](docs/UI_REFERENCE.md). The iOS dark and tinted app icons were designed and contributed by [@zclg7766-beep](https://github.com/zclg7766-beep) ([#14](https://github.com/Re13orn/IPA-Decrypt/issues/14)).
 
 If the project is useful to you, a star helps others discover it.
