@@ -1,0 +1,23 @@
+workflows:
+  ios-baseline:
+    name: iOS baseline (upstream app)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: "27.2"
+      vars:
+        LANG: en_US.UTF-8
+        LC_ALL: en_US.UTF-8
+        PYTHONDONTWRITEBYTECODE: "1"
+        PYTHONUNBUFFERED: "1"
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/ipatool
+        - $HOME/go/pkg/mod
+        - $HOME/Library/Caches/org.swift.swiftpm
+    scripts:
+      - name: Build unchanged app, native dependencies and existing tests
+        script: bash scripts/ci-ios-baseline.sh
+    artifacts:
+      - .build-work/artifacts/ios-baseline/*.ipa
+      - .build-work/artifacts/ios-baseline/SHA256SUMS
