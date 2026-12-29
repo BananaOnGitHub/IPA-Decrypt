@@ -109,8 +109,8 @@ def inspect(app,platform,*,proof_lock=None):
    else:raise InvalidBundle('External dependency in '+binary.name+': '+dep)
    valid=False
    for value in options:
-    if value.startswith('/usr/lib/') or value.startswith('/System/Library/'):valid=True;break
     path=Path(value).resolve()
+    if (value.startswith('/usr/lib/') or value.startswith('/System/Library/')) and path.is_file():valid=True;break
     if path.is_relative_to(app) and path.is_file():valid=True;break
    require(valid,'Unresolved bundled dependency in '+binary.name+': '+dep)
  return {'platform':platform,'version':info.get('CFBundleShortVersionString'),'minimum_os':minimum,'runtime_hashes_verified':len(manifest['sha256']),'native_apple_assets_verified':7 if platform=='ios' else 0,'mach_o_checked':binaries,'device_helpers_excluded_from_host_link_check':helpers,'result':'passed-structural-installation-check','scope':'Bundle resource/dependency checks, not independent hardware or account acceptance'}
