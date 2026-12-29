@@ -17,6 +17,10 @@ fi
 go version
 bash scripts/fetch-ci-assets.sh
 
+if ! command -v ninja >/dev/null 2>&1; then
+  brew install ninja
+fi
+
 # Seven fixed Apple runtime resources. This uses HTTP range requests against
 # Apple's pinned restore image and never accesses an Apple account.
 (
@@ -58,6 +62,11 @@ if [ "${STOCKDEVICE_BUILD:-1}" = "1" ]; then
   bash scripts/test-stockdevice-swift.sh
   bash scripts/build-stockdevice-rust.sh
   bash scripts/package-stockdevice-helper.sh
+fi
+
+if [ "${STOCKDEVICE_SKIP_UNSIGNED_BUILD:-0}" = "1" ]; then
+  echo "Dependencies and tests complete; signed export continues in CI."
+  exit 0
 fi
 
 # Unsigned device build, matching scripts/build.sh ios, then the checked IPA.
