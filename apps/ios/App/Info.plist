@@ -28,6 +28,12 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>允许同一局域网内的设备通过浏览器下载你选择分享的 IPA，并发现本机的 RemotePairing 服务。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing._tcp</string>
+	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 </dict>

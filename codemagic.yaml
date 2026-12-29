@@ -1,8 +1,8 @@
 workflows:
-  ios-baseline:
-    name: iOS baseline (upstream app)
+  ios-unsigned:
+    name: iOS unsigned build, tests and infrastructure
     instance_type: mac_mini_m2
-    max_build_duration: 120
+    max_build_duration: 150
     environment:
       xcode: "27.2"
       vars:
@@ -10,15 +10,48 @@ workflows:
         LC_ALL: en_US.UTF-8
         PYTHONDONTWRITEBYTECODE: "1"
         PYTHONUNBUFFERED: "1"
-        STOCKDEVICE_BUILD: "0"
+        STOCKDEVICE_BUILD: "1"
     cache:
       cache_paths:
         - $HOME/Library/Caches/ipatool
         - $HOME/go/pkg/mod
         - $HOME/Library/Caches/org.swift.swiftpm
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - $HOME/.rustup
     scripts:
-      - name: Build unchanged app, native dependencies and existing tests
+      - name: Existing app, native dependencies, Phase 1 tests, Rust/XCFramework and helper template
         script: bash scripts/ci-ios-baseline.sh
     artifacts:
       - .build-work/artifacts/ios-baseline/*.ipa
       - .build-work/artifacts/ios-baseline/SHA256SUMS
+
+  ios-development:
+    name: iOS development-signed IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 150
+    environment:
+      xcode: "27.2"
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: local.ipalab.app
+      vars:
+        LANG: en_US.UTF-8
+        LC_ALL: en_US.UTF-8
+        PYTHONDONTWRITEBYTECODE: "1"
+        PYTHONUNBUFFERED: "1"
+    cache:
+      cache_paths:
+        - $HOME/Library/Caches/ipatool
+        - $HOME/go/pkg/mod
+        - $HOME/Library/Caches/org.swift.swiftpm
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - $HOME/.rustup
+    scripts:
+      - name: Build dependencies and infrastructure, apply Codemagic profiles, export signed IPA
+        script: bash scripts/ci-ios-signed.sh
+    artifacts:
+      - .build-work/artifacts/ios-signed/*.ipa
+      - .build-work/artifacts/ios-signed/SHA256SUMS
+      - build/ios/ipa/*.ipa

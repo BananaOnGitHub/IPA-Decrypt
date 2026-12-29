@@ -11,6 +11,7 @@ __pycache__/
 xcuserdata/
 *.xcuserstate
 DerivedData/
+apps/ios/StockDevice/rust/stockdevice-ffi/target/
 # Signing and user data never belong in this repository.
 *.p12
 *.pfx

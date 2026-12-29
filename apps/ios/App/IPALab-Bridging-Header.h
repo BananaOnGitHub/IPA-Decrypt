@@ -1,3 +1,4 @@
+#include "StockDeviceFFI.h"
 #include <stdint.h>
 char *IPAToolCall(char *request);
 void IPAToolFree(char *allocation);

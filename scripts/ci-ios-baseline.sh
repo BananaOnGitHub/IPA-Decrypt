@@ -50,7 +50,7 @@ bash scripts/test.sh
 # Phase 1 infrastructure. STOCKDEVICE_BUILD=0 reproduces the historical
 # upstream-only baseline; the branch workflow uses the default below.
 if [ "${STOCKDEVICE_BUILD:-1}" = "1" ]; then
-  if ! command -v cargo >/dev/null 2>&1; then
+  if ! command -v rustup >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$work/rustup-init.sh"
     CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" sh "$work/rustup-init.sh" -y --profile minimal --default-toolchain 1.90.0 --no-modify-path
     export PATH="$HOME/.cargo/bin:$PATH"

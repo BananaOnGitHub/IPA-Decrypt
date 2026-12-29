@@ -31,5 +31,17 @@ rm -f "$destination"
   cd "$stage"
   zip -qry "$destination" Payload
 )
-unzip -tq "$destination"
+python3 - "$destination" <<'PYTHON'
+import plistlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    assert archive.testzip() is None, "helper template ZIP integrity failed"
+    names = archive.namelist()
+    assert "Payload/StockDeviceHelper.app/StockDeviceHelper" in names, "missing helper executable"
+    assert not any(n.endswith("embedded.mobileprovision") for n in names), "template unexpectedly carries a profile"
+    assert not any(n.startswith("Payload/StockDeviceHelper.app/_CodeSignature/") for n in names), "template unexpectedly signed"
+    info = plistlib.loads(archive.read("Payload/StockDeviceHelper.app/Info.plist"))
+    assert info["CFBundleIdentifier"] == "local.ipalab.stockhelper", "unexpected helper identifier"
+    assert "SDHelperRequest" not in info, "template unexpectedly contains a per-run request"
+print("Verified unsigned StockDeviceHelper.ipa template")
+PYTHON
 echo "Built unsigned helper template: $destination"

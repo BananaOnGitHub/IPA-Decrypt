@@ -12,7 +12,8 @@ def files():
         base=Path(current)
         directories[:]=sorted(d for d in directories if d not in SKIP_DIRS and not d.endswith(('.xcframework','.app'))
                               and not (base.name=='credential-retrieval' and d=='build')
-                              and (base/d).relative_to(ROOT).as_posix() not in GENERATED_ASSETS)
+                              and (base/d).relative_to(ROOT).as_posix() not in GENERATED_ASSETS
+                              and (base/d).relative_to(ROOT).as_posix() != 'apps/ios/StockDevice/rust/stockdevice-ffi/target')
         for directory in directories:
             if (base/directory).is_symlink():
                 raise ValueError(f'Symlinks forbidden in public source: {(base/directory).relative_to(ROOT)}')

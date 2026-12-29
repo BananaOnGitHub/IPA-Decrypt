@@ -87,6 +87,7 @@ import UniformTypeIdentifiers
     @State private var importing = false
     @State private var importingFor: LocalJob?
     @State private var showCredentials = false
+    @State private var showStockDevice = false
     @State private var credentialOwner: String?
     @State private var credentialImport: URL?
     @State private var credentialJob: LocalJob?
@@ -140,6 +141,7 @@ import UniformTypeIdentifiers
         .sheet(isPresented: $showCredentials, onDismiss: { credentialImport = nil; credentialJob = nil }) {
             CredentialsSheet(model: model, owner: credentialOwner, incomingFile: credentialImport, targetJob: credentialJob, onUse: { if model.jobs.isEmpty { page = 0 } else { showHistory() } })
         }
+        .sheet(isPresented: $showStockDevice) { StockDeviceSheet() }
         .sheet(item: $versionApp, onDismiss: presentPendingCredential) { app in
             VersionPicker(model: model, app: app) { version in
                 versionApp = nil
@@ -238,7 +240,10 @@ import UniformTypeIdentifiers
     }
 
     private var accountToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button(L10n.text("Stock iPhone 设备"), systemImage: "iphone.gen3") {
+                showStockDevice = true
+            }
             Button(L10n.text("Apple 账户"), systemImage: "person.crop.circle") {
                 accountsFor = flow == .beta ? .beta : .store
             }.disabled(busy)
