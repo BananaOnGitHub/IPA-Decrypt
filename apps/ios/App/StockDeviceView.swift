@@ -40,6 +40,9 @@ private struct StockDeviceView: View {
     var body: some View {
         List {
             deviceSummary
+            if let report = coordinator.lastReport {
+                resultSection(report)
+            }
             if let activity = coordinator.activity {
                 Section {
                     HStack(spacing: 10) {
@@ -61,15 +64,11 @@ private struct StockDeviceView: View {
             tunnelSection
             connectionSection
             helperSection
-            if let report = coordinator.lastReport {
-                resultSection(report)
-            }
             if let version = coordinator.backendVersion {
                 Section { Text(version).font(.caption).foregroundStyle(.secondary) }
             }
         }
         .listStyle(.insetGrouped)
-        .disabled(coordinator.isBusy)
         .onAppear {
             if manualPort.isEmpty, let port = coordinator.manualPort { manualPort = String(port) }
         }
@@ -151,7 +150,7 @@ private struct StockDeviceView: View {
         Section {
             Button(L10n.text("导入或替换 iLoader 配对记录"), systemImage: "doc.badge.plus") {
                 importingPairing = true
-            }
+            }.disabled(coordinator.isBusy)
             if let summary = coordinator.pairing {
                 LabeledContent(L10n.text("格式"), value: summary.kind.rawValue)
                 LabeledContent(L10n.text("RPPairing 密钥"), value: summary.hasRemotePairingKeys ? L10n.text("完整") : L10n.text("缺少"))
@@ -164,7 +163,7 @@ private struct StockDeviceView: View {
                 }
                 Button(L10n.text("移除配对记录"), systemImage: "trash", role: .destructive) {
                     removingPairing = true
-                }
+                }.disabled(coordinator.isBusy)
             }
         } header: {
             Text(L10n.text("1 · 配对记录"))
@@ -176,9 +175,11 @@ private struct StockDeviceView: View {
     private var signingSection: some View {
         Section {
             Button(L10n.text("选择开发证书 .p12"), systemImage: "key.horizontal") { importingP12 = true }
+                .disabled(coordinator.isBusy)
             if let p12Name { Text(p12Name).font(.footnote).foregroundStyle(.secondary) }
             SecureField(L10n.text(".p12 密码"), text: $p12Password)
             Button(L10n.text("选择开发描述文件"), systemImage: "checkmark.seal") { importingProfile = true }
+                .disabled(coordinator.isBusy)
             if let profileName { Text(profileName).font(.footnote).foregroundStyle(.secondary) }
             TextField(L10n.text("通配符配置的辅助 Bundle ID（可选）"), text: $bundleIDPreference)
                 .textInputAutocapitalization(.never)
@@ -186,7 +187,7 @@ private struct StockDeviceView: View {
             Button(L10n.text("保存并校验签名材料"), systemImage: "square.and.arrow.down") {
                 saveSigning()
             }
-            .disabled(p12Data == nil || profileData == nil)
+            .disabled(coordinator.isBusy || p12Data == nil || profileData == nil)
             if let signing = coordinator.signing {
                 LabeledContent(L10n.text("配置名称"), value: signing.profileName)
                 LabeledContent(L10n.text("团队"), value: signing.teamIdentifier)
@@ -194,7 +195,7 @@ private struct StockDeviceView: View {
                 LabeledContent(L10n.text("有效期"), value: signing.expirationDate.formatted(date: .abbreviated, time: .shortened))
                 Button(L10n.text("移除签名材料"), systemImage: "trash", role: .destructive) {
                     removingSigning = true
-                }
+                }.disabled(coordinator.isBusy)
             }
         } header: {
             Text(L10n.text("2 · 辅助应用开发签名"))
@@ -210,7 +211,7 @@ private struct StockDeviceView: View {
             Button(L10n.text("检测外部隧道"), systemImage: "antenna.radiowaves.left.and.right") {
                 coordinator.manualPort = UInt16(manualPort.trimmingCharacters(in: .whitespacesAndNewlines))
                 Task { await coordinator.checkTunnel() }
-            }
+            }.disabled(coordinator.isBusy)
             if let endpoint = coordinator.tunnelEndpoint {
                 LabeledContent(L10n.text("端点"), value: "\(endpoint.ipv4):\(endpoint.port)")
                 LabeledContent(L10n.text("发现方式"), value: endpoint.source.rawValue)
@@ -228,11 +229,11 @@ private struct StockDeviceView: View {
             Button(L10n.text("连接并读取 RSD 诊断"), systemImage: "link") {
                 localError = nil
                 Task { await coordinator.connect() }
-            }
+            }.disabled(coordinator.isBusy)
             Button(L10n.text("断开 RSD"), systemImage: "xmark.circle") {
                 coordinator.disconnect()
             }
-            .disabled(coordinator.connectionState == .disconnected)
+            .disabled(coordinator.isBusy || coordinator.connectionState == .disconnected)
             if let info = coordinator.diagnostics {
                 LabeledContent(L10n.text("协议版本"), value: String(info.protocolVersion))
                 LabeledContent(L10n.text("隧道 MTU"), value: String(info.tunnelMtu))
@@ -261,7 +262,7 @@ private struct StockDeviceView: View {
             Button(L10n.text("安装、运行并回收辅助应用"), systemImage: "shippingbox") {
                 localError = nil
                 Task { await coordinator.runHelperProbe() }
-            }
+            }.disabled(coordinator.isBusy)
         } header: {
             Text(L10n.text("5 · 辅助应用生命周期"))
         } footer: {

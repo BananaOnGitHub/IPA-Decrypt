@@ -365,8 +365,8 @@ final class SDStockDeviceCoordinator: ObservableObject {
 
             activity = "Retrieving and verifying the helper result"
             let destination = resultsRoot.appendingPathComponent(request.jobID, isDirectory: true)
-            let primaryReader = SDHelperResultReader(timeout: 30, pollInterval: 0.75)
-            let recoveryReader = SDHelperResultReader(timeout: 30, pollInterval: 0.75)
+            let primaryReader = SDHelperResultReader(timeout: 15, pollInterval: 0.5)
+            let recoveryReader = SDHelperResultReader(timeout: 15, pollInterval: 0.5)
             let result: SDRetrievedHelperResult
             do {
                 guard let current = session else { throw SDBackendError(code: "session_invalid", message: "No session") }

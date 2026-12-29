@@ -130,7 +130,7 @@ One session owns one `jktcp` adapter. Service connections are created through th
 | `sd_download_document` | HouseArrest `vend_documents`, chunked AFC read to a `.partial` file, bounded by expected maximum, SHA-256 computed, atomic rename. |
 | `sd_uninstall` | InstallationProxy uninstall. |
 
-All calls have host-side timeouts (25 seconds control/service, 180 seconds document chunk). Each FFI error is JSON `{"ok":false,"error":{"code","message"}}`, never a pairing value. The coordinator retries a service operation once after reopening the session on `session_invalid` or `*_failed`. Helper launching retries; retrieval retries a second 30-second window only for a transport/timeout result. A lost tunnel requires the user to restart the tunnel and use “Check External Tunnel” again. The helper cleanup path runs on all failures where an install was attempted and uses best-effort reconnect/uninstall.
+All calls have host-side timeouts (25 seconds control/service, 180 seconds document chunk). Each FFI error is JSON `{"ok":false,"error":{"code","message"}}`, never a pairing value. The coordinator retries a service operation once after reopening the session on `session_invalid` or `*_failed`. Helper launching retries; retrieval retries a second 15-second window only for a transport/timeout result. A lost tunnel requires the user to restart the tunnel and use “Check External Tunnel” again. The helper cleanup path runs on all failures where an install was attempted and uses best-effort reconnect/uninstall.
 
 This recovery policy is deterministic, not an infinite reconnect loop. Device sleep/reconnect was designed for but not physically exercised in this environment.
 
@@ -190,7 +190,7 @@ The existing toolbar gains one icon/button. Its sheet contains six compact secti
 5. run helper lifecycle probe;
 6. verified result metadata, launched PID, process observation, cleanup state, file size/SHA-256 and share buttons.
 
-Errors and activity are inline. There is no redesign of the acquisition/history screens. English copy for new Chinese UI keys was added to `apps/shared/Localization/en.json`; localization coverage passes.
+Errors, activity and the latest verified result appear above the setup sections. The list remains scrollable while background work runs; only action buttons disable. There is no redesign of the acquisition/history screens. English copy for new Chinese UI keys was added to `apps/shared/Localization/en.json`; localization coverage passes.
 
 ## 7. Dependencies, licenses and build inputs
 
@@ -280,7 +280,8 @@ Current physical result table:
 | 1. Initial launch attempt | **Failed** with externally signed build `7d3421...`: `dyld` `Library missing`, `@rpath/OpenSSL.framework/OpenSSL`; crash before app code/UI. Fix in `f331353`; rebuilt artifact launched successfully on the phone. |
 | Pairing, tunnel, RSD, helper signing/install | **Reached on iPhone 16 Pro / iOS 27.0.1** using the `d1e512...` build: the run reached helper launch, so the pairing record authenticated, external tunnel/RSD connected, signing profile was accepted by zsign's structural checks, and InstallationProxy reported installation complete. |
 | Helper launch | **Failed** with `CoreDevice app service unavailable: service not found (launch_failed)`. The RSD handshake did not advertise `com.apple.coredevice.appservice`; launch had no fallback. Commit `ac30397` adds Instruments DVT process-control fallback and reports which launch method succeeded. Rebuilt artifact awaits device retest. |
-| Launch, execution, retrieval, integrity, cleanup, recovery | **Pending** retest with the DVT-fallback artifact `0c895...`. No successful helper execution/handback is claimed yet. |
+| Helper launch and completion | **Observed on iPhone 16 Pro / iOS 27.0.1** with the DVT-fallback artifact: helper installed, launched via Instruments, and displayed **Delivered** (“The result is ready for IPA-Decrypt”). |
+| Parent result display | Parent sheet disabled its whole list while busy, so the user could not scroll/see whether retrieval completed. Fixed by keeping the list scrollable, disabling only action buttons, surfacing the result above setup, and shortening each retrieval window to 15 s. Handback success remains unconfirmed until retested. |
 
 ## 10. Remaining blockers and Phase 2 requirements
 
