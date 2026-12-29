@@ -9,7 +9,7 @@
 - Implemented: pairing-record validation and Keychain storage; local tunnel/RemotePairing endpoint discovery; Rust `idevice` 0.1.68 RSD session; service diagnostics; versioned development-signed helper template; on-device helper re-signing; installation/launch/process lookup/uninstall; HouseArrest/AFC retrieval with SHA-256 verification; minimal SwiftUI panel; Codemagic build scripts.
 - Automated host tests: Rust unit tests and the StockDevice Swift core suite pass (details in section 8).
 - Codemagic: see section 8 for the exact build IDs and results. The signed workflow requires the account's existing development signing identity/profile for `local.ipalab.app`; no signing secrets are committed.
-- **Physical-device acceptance is pending.** No iPhone was connected to the implementation environment, so no physical-device pairing, tunnel, installation, launch or retrieval result is claimed. The code exposes every step in the UI for the acceptance run.
+- **Physical-device acceptance is pending.** No iPhone was connected to the implementation environment. The first externally signed unsigned build was launched on the user's iPhone 16 Pro / iOS 27.0.1 and crashed in dyld because the main executable lacked `@executable_path/Frameworks` (section 8.2). Commit `f331353` adds the rpath and the verifier now resolves the embedded OpenSSL framework; the rebuilt artifact is ready for re-signing/retest, but no post-fix device run is claimed.
 
 ## 2. Implemented architecture
 
@@ -222,12 +222,15 @@ Build machine caches: Apple SAP resource cache, Go modules, SwiftPM cache, Cargo
 | Build | Commit | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | Historical upstream baseline | `ee9cc39` | Xcode 27.2 | **success** | Codemagic `6b3371851b40518891e13e8f`; artifact `IPA-Decrypt-iOS-1.1.7-unsigned.ipa` (100,800,176 bytes); all existing tests and package checks passed. |
-| Final unsigned infrastructure (`ios-unsigned`) | `815edae` | Xcode 27.2 / `mac_mini_m2` | **success** | Codemagic `6b337a1cfd302ebfd724e830`; artifact `IPA-Decrypt-iOS-1.1.7-unsigned.ipa` (105,958,013 bytes); all existing tests, Rust tests, StockDevice core tests, Rust XCFramework generation, helper-template build and bundle validation passed. |
+| Initial Phase 1 unsigned infrastructure (`ios-unsigned`) | `815edae` | Xcode 27.2 / `mac_mini_m2` | **success**, but failed on launch | Codemagic `6b337a1cfd302ebfd724e830`; artifact 105,958,013 bytes, SHA-256 `7d3421ba954b4c6711ea411cbe42fa7181d9bdaf8b946476fe9f6d4a877e4d32`; all tests and bundle validation passed. Externally signed copy crashed in dyld (missing frameworks rpath) before app code ran. |
+| Rpath-fix unsigned infrastructure (`ios-unsigned`) | `f331353` | Xcode 27.2 / `mac_mini_m2` | **success** | Codemagic `6b33f4faad00b1f1ae098cb2`; artifact 105,958,022 bytes, SHA-256 `d1e5129e2e4e366f2623cde6f0e3ec7a3454005f7c93419aaf4b218594eb4168`; verifier resolves `@rpath/OpenSSL.framework/OpenSSL` via `@executable_path/Frameworks`. Device retest pending. |
 | Signed development (`ios-development`) | `815edae` | Xcode 27.2 / Codemagic team | **blocked before build**: `No matching profiles found for bundle identifier "local.ipalab.app" and distribution type "development"` | Codemagic `6b337a22fd302ebfd724e83e`; the Codemagic team needs a development certificate/profile for this bundle ID (and a registered test device) before this workflow can run. |
 
 The first build attempts were useful CI diagnostics: the public source export omitted `data_generated.go` and six runtime assets, the Codemagic image did not have Ninja, and a codemagic.yaml duration above 120 minutes is rejected. The committed CI scripts now fetch/check all pinned inputs and install Ninja. The historical baseline then passed on `ee9cc39` with the unmodified application before final infrastructure commits. Later full-app attempts in this session are recorded in the table as they complete.
 
-The final unsigned artifact downloaded during this investigation has SHA-256 `7d3421ba954b4c6711ea411cbe42fa7181d9bdaf8b946476fe9f6d4a877e4d32`. Direct read-only inspection confirmed 25 ZIP entries, valid ZIP CRCs, app ID `local.ipalab.app` / version 1.1.7 (17), Bonjour declaration `_remotepairing._tcp`, embedded `Frameworks/OpenSSL.framework/OpenSSL`, bundled `StockDeviceHelper.ipa` with only `Info.plist`/executable/PkgInfo, and no root `_CodeSignature`/embedded profile (unsigned as intended). The test suite also passed in that build, including the four Rust tests and the StockDevice Swift core suite.
+**Launch-crash diagnosis and fix.** After the initial build, the user signed the artifact themselves and launched it on an iPhone 16 Pro (iPhone17,1), iOS 27.0.1 (24A446), Developer Mode, Team `4RVYU38Y85`. It terminated in `dyld` before `main` with `Library not loaded: @rpath/OpenSSL.framework/OpenSSL`, trying only `/usr/lib/swift/OpenSSL.framework/OpenSSL`. The old downloaded main executable had only the `/usr/lib/swift` rpath despite the framework being correctly embedded. Old `verify-installation.py` wrongly accepted any `/usr/lib/` candidate without checking that the file exists; it now requires the resolved path to exist. Commit `f331353` adds `@executable_path/Frameworks` to the app's `LD_RUNPATH_SEARCH_PATHS` and tightens the verifier. The rebuilt artifact's main executable has rpaths `/usr/lib/swift` and `@executable_path/Frameworks`, and the CI bundle verifier passed. No claim is made that the new artifact has been retried on the phone yet.
+
+The current unsigned artifact in the investigation directory has SHA-256 `d1e5129e2e4e366f2623cde6f0e3ec7a3454005f7c93419aaf4b218594eb4168` (105,958,022 bytes), replacing the crashing `7d3421...` build. Direct read-only inspection confirmed 25 ZIP entries, valid ZIP CRCs, app ID `local.ipalab.app` / version 1.1.7 (17), Bonjour declaration `_remotepairing._tcp`, embedded `Frameworks/OpenSSL.framework/OpenSSL`, bundled `StockDeviceHelper.ipa` with only `Info.plist`/executable/PkgInfo, and no root `_CodeSignature`/embedded profile (unsigned as intended). The test suite passed in both builds, including the four Rust tests and the StockDevice Swift core suite.
 
 The signed workflow was intentionally attempted separately after the unsigned build and stopped at Codemagic profile resolution before compiling. No signed IPA was produced in this environment. That is a configured-credential blocker, not a build-script failure.
 
@@ -250,12 +253,12 @@ The signed workflow was intentionally attempted separately after the unsigned bu
 | Rust FFI argument/path validation and error JSON | Rust unit tests. |
 | `idevice` network session/RSD/service behavior | Library implementation inspected and compiled for iOS targets; **not mocked as passed**, not executed against a phone. |
 | zsign actual signing | zsign-swift/OpenSSL linked and the host app compiled in Codemagic `6b337a1cfd302ebfd724e830`; **the `zsign(...)` call itself was not invoked** (needs a device run). Physical install acceptance remains unknown. |
-| App UI | Compiled in Codemagic `6b337a1cfd302ebfd724e830`; interaction not run without device/simulator. |
+| App UI | Compiled in Codemagic; the first external signed build crashed in dyld before UI code due missing rpath. Rebuilt rpath-fix artifact awaits device retest; UI interaction remains unverified. |
 | External tunnel, RSD, helper install/launch/process/retrieval, recovery | **Physical-device acceptance pending.** No physical run yet. |
 
 ## 9. Physical-device acceptance procedure and current results
 
-Target: iPhone 16 Pro, iOS 27. **Not run in this environment** (no attached device or `devicectl`/usbmuxd path into the build host). The following is the exact acceptance path exposed by the app:
+Target: iPhone 16 Pro (iPhone17,1), iOS 27.0.1 (24A446). No iPhone was connected to this implementation environment. The user externally signed and launched the initial artifact; that is the only physical run so far, and it crashed in dyld from the missing frameworks rpath described in section 8.2. The following is the acceptance path exposed by the app for the rebuilt artifact:
 
 1. Sign/install the development IPA from Codemagic (or a local Xcode signed build) on the iPhone. Confirm Developer Mode and trusted developer certificate.
 2. Start an external local tunnel app (for example TunnelBox/LocalDevVPN/local WireGuard) on the iPhone.
@@ -273,11 +276,12 @@ Current physical result table:
 
 | Step | Result |
 | --- | --- |
-| 1–9 | **Not yet executed**; no attached device to this environment. |
+| 1. Initial launch attempt | **Failed** with externally signed build `7d3421...`: `dyld` `Library missing`, `@rpath/OpenSSL.framework/OpenSSL`; crash before app code/UI. Fix in `f331353`; rebuilt artifact awaits re-signing and launch. |
+| 1–9 with `d1e512...` | **Pending** device retest. No pairing, tunnel, RSD, helper or handback physical result yet. |
 
 ## 10. Remaining blockers and Phase 2 requirements
 
-1. **Physical-device acceptance is the main blocker.** In particular, verify `_remotepairing._tcp`/49152 through the chosen external tunnel, RSD service names (AFC, HouseArrest, InstallationProxy, CoreDevice appservice), and that the helper is installable on the iOS 27 build. These cannot be inferred from successful CI compilation.
+1. **Physical-device acceptance is the main blocker.** The first launch exposed and fixed a missing frameworks rpath; retest the rebuilt artifact first. Then verify `_remotepairing._tcp`/49152 through the chosen external tunnel, RSD service names (AFC, HouseArrest, InstallationProxy, CoreDevice appservice), and that the helper is installable on the iOS 27 build. These cannot be inferred from successful CI compilation.
 2. **Signing identity availability.** `ios-development` needs a Codemagic-managed Apple Developer integration/certificate and a development profile for `local.ipalab.app` plus the target iPhone. Without those, only the unsigned build is reproducible. `zsign-swift`’s older rev may need replacement if iOS 27 rejects its signature; signature rejection will be an `installd`/InstallationProxy error.
 3. **Physical recovery validation.** The code retries one operation/retrieval window; it cannot reproduce a VPN route that is gone. Validate device sleep, lock/unlock, tunnel restart and helper timeout behavior.
 4. **TestFlight intentionally untouched.** No TestFlight path was modified or claimed compatible with future FairPlay processing.
