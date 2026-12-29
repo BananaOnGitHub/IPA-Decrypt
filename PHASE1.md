@@ -221,11 +221,18 @@ Build machine caches: Apple SAP resource cache, Go modules, SwiftPM cache, Cargo
 
 | Build | Commit | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| Historical upstream baseline | see Codemagic history | Xcode 27.2 | initial attempts exposed missing generated inputs/Ninja; corrected baseline run recorded below | Codemagic build links |
-| Final unsigned infrastructure | pending during authoring | Xcode 27.2 | pending | Codemagic |
-| Final signed development | pending during authoring | Xcode 27.2 + team identity | pending credentials/run | Codemagic |
+| Historical upstream baseline | `ee9cc39` | Xcode 27.2 | **success** | Codemagic `6b3371851b40518891e13e8f`; artifact `IPA-Decrypt-iOS-1.1.7-unsigned.ipa` (100,800,176 bytes); all existing tests and package checks passed. |
+| Final unsigned infrastructure (`ios-unsigned`) | `815edae` | Xcode 27.2 / `mac_mini_m2` | **success** | Codemagic `6b337a1cfd302ebfd724e830`; artifact `IPA-Decrypt-iOS-1.1.7-unsigned.ipa` (105,958,013 bytes); all existing tests, Rust tests, StockDevice core tests, Rust XCFramework generation, helper-template build and bundle validation passed. |
+| Signed development (`ios-development`) | `815edae` | Xcode 27.2 / Codemagic team | **blocked before build**: `No matching profiles found for bundle identifier "local.ipalab.app" and distribution type "development"` | Codemagic `6b337a22fd302ebfd724e83e`; the Codemagic team needs a development certificate/profile for this bundle ID (and a registered test device) before this workflow can run. |
 
-The final values are updated in the delivered commit message/checkpoint if a CI run was available. No manual claim is made here for a run not observed.
+The first build attempts were useful CI diagnostics: the public source export omitted `data_generated.go` and six runtime assets, the Codemagic image did not have Ninja, and a codemagic.yaml duration above 120 minutes is rejected. The committed CI scripts now fetch/check all pinned inputs and install Ninja. The historical baseline then passed on `ee9cc39` with the unmodified application before final infrastructure commits. Later full-app attempts in this session are recorded in the table as they complete.
+
+The final unsigned artifact downloaded during this investigation has SHA-256 `7d3421ba954b4c6711ea411cbe42fa7181d9bdaf8b946476fe9f6d4a877e4d32`. Direct read-only inspection confirmed 25 ZIP entries, valid ZIP CRCs, app ID `local.ipalab.app` / version 1.1.7 (17), Bonjour declaration `_remotepairing._tcp`, embedded `Frameworks/OpenSSL.framework/OpenSSL`, bundled `StockDeviceHelper.ipa` with only `Info.plist`/executable/PkgInfo, and no root `_CodeSignature`/embedded profile (unsigned as intended). The test suite also passed in that build, including the four Rust tests and the StockDevice Swift core suite.
+
+The signed workflow was intentionally attempted separately after the unsigned build and stopped at Codemagic profile resolution before compiling. No signed IPA was produced in this environment. That is a configured-credential blocker, not a build-script failure.
+
+**Codemagic application:** `IPA-Decrypt`, app ID `6b336cf7cf11c6257c83d88d`, owned by the existing team/token. No secrets were added to the repository or printed here.
+
 
 ### 8.3 Automated host tests observed in this environment
 
@@ -242,8 +249,8 @@ The final values are updated in the delivered commit message/checkpoint if a CI 
 | Pairing parser/store, profile parsing/signing store, manifest/reader/timeouts/integrity, Mach-O detection, helper package assembly | Automated host tests; transport signer no-op in package test; crypto package digest real; parser format derived from public idevice/iLoader structures. |
 | Rust FFI argument/path validation and error JSON | Rust unit tests. |
 | `idevice` network session/RSD/service behavior | Library implementation inspected and compiled for iOS targets; **not mocked as passed**, not executed against a phone. |
-| zsign actual signing | Compiles in Codemagic if build succeeds; **physical install acceptance unknown** until device test. |
-| App UI | Compiled by Codemagic if build succeeds; interaction not run without device/simulator. |
+| zsign actual signing | zsign-swift/OpenSSL linked and the host app compiled in Codemagic `6b337a1cfd302ebfd724e830`; **the `zsign(...)` call itself was not invoked** (needs a device run). Physical install acceptance remains unknown. |
+| App UI | Compiled in Codemagic `6b337a1cfd302ebfd724e830`; interaction not run without device/simulator. |
 | External tunnel, RSD, helper install/launch/process/retrieval, recovery | **Physical-device acceptance pending.** No physical run yet. |
 
 ## 9. Physical-device acceptance procedure and current results
