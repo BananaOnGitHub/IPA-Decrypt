@@ -7,7 +7,7 @@
 use base64::Engine;
 use idevice::remote_pairing::{connect_tls_psk_tunnel_native, RemotePairingClient, RpPairingFile, RpPairingSocket};
 use idevice::rsd::RsdHandshake;
-use idevice::services::afc::AfcClient;
+use idevice::services::afc::{AfcClient, file::OwnedFileDescriptor};
 use idevice::services::core_device::AppServiceClient;
 use idevice::services::house_arrest::HouseArrestClient;
 use idevice::services::installation_proxy::InstallationProxyClient;
@@ -520,6 +520,40 @@ async fn documents_afc(session: &mut Session, bundle_id: &str) -> Result<AfcClie
         .map_err(|e| format!("HouseArrest could not vend Documents: {e}"))
 }
 
+fn document_candidates(relative_path: &str) -> [String; 3] {
+    [
+        format!("/{relative_path}"),
+        format!("/Documents/{relative_path}"),
+        relative_path.to_owned(),
+    ]
+}
+
+/// AFC file commands expect a leading slash. HouseArrest's `VendDocuments`
+/// has historically differed on whether its root is already Documents or the
+/// container; probe the bounded canonical candidates, opening a fresh vend for
+/// each attempt because `open_owned` consumes the AFC client.
+async fn open_document(
+    session: &mut Session,
+    bundle_id: &str,
+    relative_path: &str,
+) -> Result<OwnedFileDescriptor, String> {
+    let candidates = document_candidates(relative_path);
+    let mut last_error = "AFC open failed".to_owned();
+    for candidate in candidates {
+        let afc = documents_afc(session, bundle_id).await?;
+        match with_timeout(
+            DEFAULT_TIMEOUT,
+            afc.open_owned(candidate, idevice::services::afc::opcode::AfcFopenMode::RdOnly),
+        )
+        .await
+        {
+            Ok(fd) => return Ok(fd),
+            Err(err) => last_error = format!("open document failed: {err}"),
+        }
+    }
+    Err(last_error)
+}
+
 fn checked_remote_path(path: &str) -> Result<&str, String> {
     if path.is_empty() || !path.starts_with("Result/") || path.contains("..") || path.starts_with('/') {
         return Err("remote path must be under Result/".to_owned());
@@ -559,13 +593,7 @@ pub unsafe extern "C" fn sd_read_document(
     let limit = max_bytes.min(MAX_DOCUMENT_BYTES);
     let session = unsafe { &mut *session };
     let result = RUNTIME.block_on(async {
-        let afc = documents_afc(session, &bundle).await?;
-        let mut fd = with_timeout(
-            DEFAULT_TIMEOUT,
-            afc.open_owned(path.as_str(), idevice::services::afc::opcode::AfcFopenMode::RdOnly),
-        )
-        .await
-        .map_err(|e| format!("open document failed: {e}"))?;
+        let mut fd = open_document(session, &bundle, &path).await?;
         let mut data = Vec::new();
         let mut buffer = [0u8; 16 * 1024];
         loop {
@@ -636,13 +664,7 @@ pub unsafe extern "C" fn sd_download_document(
     let temp = format!("{destination}.partial");
     let session = unsafe { &mut *session };
     let result = RUNTIME.block_on(async {
-        let afc = documents_afc(session, &bundle).await?;
-        let mut fd = with_timeout(
-            DEFAULT_TIMEOUT,
-            afc.open_owned(path.as_str(), idevice::services::afc::opcode::AfcFopenMode::RdOnly),
-        )
-        .await
-        .map_err(|e| format!("open document failed: {e}"))?;
+        let mut fd = open_document(session, &bundle, &path).await?;
 
         if let Some(parent) = Path::new(&destination).parent() {
             tokio::fs::create_dir_all(parent).await.map_err(error_text)?;
@@ -733,6 +755,18 @@ mod tests {
         assert!(checked_remote_path("Result/../x").is_err());
         assert!(checked_remote_path("/Result/x").is_err());
         assert!(checked_remote_path("Other/x").is_err());
+    }
+
+    #[test]
+    fn afc_document_candidates_start_with_absolute_documents_path() {
+        assert_eq!(
+            document_candidates("Result/result.json"),
+            [
+                "/Result/result.json".to_owned(),
+                "/Documents/Result/result.json".to_owned(),
+                "Result/result.json".to_owned()
+            ]
+        );
     }
 
     #[test]
