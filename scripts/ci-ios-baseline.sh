@@ -43,6 +43,23 @@ bash scripts/test.sh
   go test ./...
 )
 
+# Phase 1 infrastructure. STOCKDEVICE_BUILD=0 reproduces the historical
+# upstream-only baseline; the branch workflow uses the default below.
+if [ "${STOCKDEVICE_BUILD:-1}" = "1" ]; then
+  if ! command -v cargo >/dev/null 2>&1; then
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$work/rustup-init.sh"
+    CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup" sh "$work/rustup-init.sh" -y --profile minimal --default-toolchain 1.90.0 --no-modify-path
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  rustup toolchain install 1.90.0 --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim
+  rustup default 1.90.0
+  rustup run 1.90.0 cargo test --locked \
+    --manifest-path apps/ios/StockDevice/rust/stockdevice-ffi/Cargo.toml
+  bash scripts/test-stockdevice-swift.sh
+  bash scripts/build-stockdevice-rust.sh
+  bash scripts/package-stockdevice-helper.sh
+fi
+
 # Unsigned device build, matching scripts/build.sh ios, then the checked IPA.
 xcodebuild \
   -project apps/ios/IPALab.xcodeproj \
