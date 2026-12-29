@@ -97,7 +97,7 @@ def inspect(app,platform,*,proof_lock=None):
   rpaths=re.findall(r'cmd LC_RPATH\n\s+cmdsize \d+\n\s+path (.+?) \(offset',load)
   for line in subprocess.check_output(['otool','-L',str(binary)],text=True).splitlines()[1:]:
    dep=line.strip().split(' (')[0]
-   if dep in identity:continue
+   if dep in identity or dep==str(binary):continue
    if dep.startswith(('/System/Library/','/usr/lib/')):continue
    if dep.startswith('@rpath/'):
     options=[expand(x,binary,main)+'/'+dep[len('@rpath/'):] for x in rpaths]
