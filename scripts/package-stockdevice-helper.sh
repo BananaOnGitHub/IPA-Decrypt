@@ -13,7 +13,8 @@ xcodebuild \
   -target StockDeviceHelper \
   -sdk iphoneos \
   -configuration Release \
-  -derivedDataPath "$work" \
+  SYMROOT="$work/Build/Products" \
+  OBJROOT="$work/Build/Intermediates" \
   CODE_SIGNING_ALLOWED=NO \
   build
 
