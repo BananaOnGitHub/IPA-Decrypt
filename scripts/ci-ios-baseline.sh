@@ -15,6 +15,7 @@ if ! command -v go >/dev/null 2>&1 || [ "$(go env GOVERSION)" != "go1.26.5" ]; t
   export PATH="$work/toolchain/go/bin:$PATH"
 fi
 go version
+bash scripts/fetch-ci-assets.sh
 
 # Seven fixed Apple runtime resources. This uses HTTP range requests against
 # Apple's pinned restore image and never accesses an Apple account.
