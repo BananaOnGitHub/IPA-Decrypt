@@ -274,7 +274,8 @@ private struct StockDeviceView: View {
             LabeledContent(L10n.text("结果"), value: report.manifest.status == SDHelperManifest.successStatus ? L10n.text("已校验") : report.manifest.status)
             LabeledContent(L10n.text("辅助应用"), value: report.helperBundleID)
             LabeledContent(L10n.text("启动 PID"), value: String(report.launchedPID))
-            LabeledContent(L10n.text("观察到进程"), value: report.processObserved ? L10n.text("是") : L10n.text("结束后才查询"))
+            LabeledContent(L10n.text("启动方式"), value: report.launchMethod)
+            LabeledContent(L10n.text("观察到进程"), value: report.processObserved ? L10n.text("是") : L10n.text("未确认"))
             LabeledContent(L10n.text("辅助应用已卸载"), value: report.helperRemoved ? L10n.text("是") : L10n.text("否"))
             LabeledContent(L10n.text("任务 ID"), value: report.id)
             ForEach(report.files, id: \.name) { file in

@@ -35,6 +35,7 @@ struct SDHelperRunReport: Codable, Equatable, Identifiable {
     let helperSize: Int64
     let helperSHA256: String
     let launchedPID: UInt32
+    let launchMethod: String
     let processObserved: Bool
     let manifest: SDHelperManifest
     let files: [SDReceivedFile]
@@ -349,9 +350,10 @@ final class SDStockDeviceCoordinator: ObservableObject {
             })
 
             activity = "Launching and monitoring the helper"
-            let pid = try await withReconnect { session in
+            let launch = try await withReconnect { session in
                 try session.launch(bundleID: prepared.bundleIdentifier)
             }
+            let pid = launch.pid
             var processObserved = false
             if let processes = try? await withReconnect({ session in
                 try session.processes(bundleID: "")
@@ -410,6 +412,7 @@ final class SDStockDeviceCoordinator: ObservableObject {
                 helperSize: prepared.size,
                 helperSHA256: prepared.sha256,
                 launchedPID: pid,
+                launchMethod: launch.method,
                 processObserved: processObserved,
                 manifest: result.manifest,
                 files: result.files.map {

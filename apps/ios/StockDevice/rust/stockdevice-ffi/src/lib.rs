@@ -11,6 +11,8 @@ use idevice::services::afc::AfcClient;
 use idevice::services::core_device::AppServiceClient;
 use idevice::services::house_arrest::HouseArrestClient;
 use idevice::services::installation_proxy::InstallationProxyClient;
+use idevice::services::dvt::process_control::ProcessControlClient;
+use idevice::services::dvt::remote_server::RemoteServerClient;
 use idevice::tcp::adapter::Adapter;
 use idevice::tcp::handle::AdapterHandle;
 use idevice::utils::installation::{install_package_rsd, upgrade_package_rsd};
@@ -388,6 +390,7 @@ pub unsafe extern "C" fn sd_install(
 struct LaunchResult {
     bundle_id: String,
     pid: u32,
+    method: &'static str,
 }
 
 #[no_mangle]
@@ -402,18 +405,53 @@ pub unsafe extern "C" fn sd_launch(session: *mut Session, bundle_id: *const c_ch
     };
     let session = unsafe { &mut *session };
     let result = RUNTIME.block_on(async {
-        let mut service: AppServiceClient<Box<dyn ReadWrite>> =
-            with_timeout(DEFAULT_TIMEOUT, session.handshake.connect(&mut session.adapter))
-                .await
-                .map_err(|e| format!("CoreDevice app service unavailable: {e}"))?;
-        with_timeout(
-            DEFAULT_TIMEOUT,
-            service.launch_application(&bundle, &[], true, false, None, None, None),
-        )
-        .await
+        let core_result = async {
+            let mut service: AppServiceClient<Box<dyn ReadWrite>> =
+                with_timeout(DEFAULT_TIMEOUT, session.handshake.connect(&mut session.adapter))
+                    .await
+                    .map_err(|e| format!("CoreDevice app service unavailable: {e}"))?;
+            let response = with_timeout(
+                DEFAULT_TIMEOUT,
+                service.launch_application(&bundle, &[], true, false, None, None, None),
+            )
+            .await?;
+            Ok::<u32, String>(response.pid)
+        }
+        .await;
+
+        match core_result {
+            Ok(pid) => Ok((pid, "coredevice")),
+            Err(core_error) => {
+                // CoreDevice appservice is not advertised by every RSD session
+                // (notably some iOS 27 devices without developer services).
+                // Instruments process control through dtservicehub is the
+                // public DVT launch path used by other iOS device tools.
+                let dvt_result = async {
+                    let mut remote: RemoteServerClient<Box<dyn ReadWrite>> =
+                        with_timeout(DEFAULT_TIMEOUT, session.handshake.connect(&mut session.adapter))
+                            .await
+                            .map_err(|e| format!("Instruments dtservicehub unavailable: {e}"))?;
+                    let mut control = with_timeout(DEFAULT_TIMEOUT, ProcessControlClient::new(&mut remote))
+                        .await
+                        .map_err(|e| format!("Instruments process control unavailable: {e}"))?;
+                    let pid = with_timeout(
+                        DEFAULT_TIMEOUT,
+                        control.launch_app(&bundle, None, None, false, true),
+                    )
+                    .await
+                    .map_err(|e| format!("Instruments launch failed: {e}"))?;
+                    u32::try_from(pid).map_err(|_| "launched PID does not fit u32".to_owned())
+                }
+                .await;
+                match dvt_result {
+                    Ok(pid) => Ok((pid, "dvt")),
+                    Err(dvt_error) => Err(format!("{core_error}; fallback: {dvt_error}")),
+                }
+            }
+        }
     });
     match result {
-        Ok(response) => success(LaunchResult { bundle_id: bundle, pid: response.pid }),
+        Ok((pid, method)) => success(LaunchResult { bundle_id: bundle, pid, method }),
         Err(err) => failure::<()>("launch_failed", err),
     }
 }

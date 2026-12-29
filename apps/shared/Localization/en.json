@@ -1071,5 +1071,7 @@
   "否": "No",
   "任务 ID": "Job ID",
   "6 · 已验证的回传结果": "6 · Verified Handback Result",
-  "清单中的每个文件均由父应用重新计算大小和 SHA-256，并在暂存目录完成后原子移动。结果目录保留在 Application Support。": "The parent app recomputes size and SHA-256 for every manifest file and moves the completed staging directory atomically. Result directories remain in Application Support."
+  "清单中的每个文件均由父应用重新计算大小和 SHA-256，并在暂存目录完成后原子移动。结果目录保留在 Application Support。": "The parent app recomputes size and SHA-256 for every manifest file and moves the completed staging directory atomically. Result directories remain in Application Support.",
+  "启动方式": "Launch method",
+  "未确认": "Not confirmed"
 }

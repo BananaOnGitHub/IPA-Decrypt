@@ -17,6 +17,7 @@ idevice = { version = "=0.1.68", default-features = false, features = [
   "rsd",
   "tcp",
   "core_device",
+  "dvt",
   "tunnel_tcp_stack",
   "afc",
   "house_arrest",

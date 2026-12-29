@@ -183,13 +183,13 @@ final class SDRSDSession: @unchecked Sendable {
         let _: SDInstallResult = try SDFFI.call(raw)
     }
 
-    func launch(bundleID: String) throws -> UInt32 {
+    func launch(bundleID: String) throws -> SDLaunchOutcome {
         let handle = try requireHandle()
         let raw: UnsafeMutablePointer<CChar>? = bundleID.withCString { bundle in
             sd_launch(handle, bundle)
         }
         let result: SDLaunchResult = try SDFFI.call(raw)
-        return result.pid
+        return SDLaunchOutcome(pid: result.pid, method: result.method)
     }
 
     func processes(bundleID: String) throws -> [SDProcessInfo] {
@@ -242,9 +242,15 @@ private struct SDInstallResult: Decodable {
     let updated: Bool
 }
 
+struct SDLaunchOutcome: Equatable, Sendable {
+    let pid: UInt32
+    let method: String
+}
+
 private struct SDLaunchResult: Decodable {
     let bundleId: String
     let pid: UInt32
+    let method: String
 }
 
 private struct SDUninstallResult: Decodable {
