@@ -2,7 +2,7 @@ workflows:
   ios-unsigned:
     name: iOS unsigned build, tests and infrastructure
     instance_type: mac_mini_m2
-    max_build_duration: 150
+    max_build_duration: 120
     environment:
       xcode: "27.2"
       vars:
@@ -29,7 +29,7 @@ workflows:
   ios-development:
     name: iOS development-signed IPA
     instance_type: mac_mini_m2
-    max_build_duration: 150
+    max_build_duration: 120
     environment:
       xcode: "27.2"
       ios_signing:
