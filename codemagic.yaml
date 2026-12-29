@@ -10,6 +10,7 @@ workflows:
         LC_ALL: en_US.UTF-8
         PYTHONDONTWRITEBYTECODE: "1"
         PYTHONUNBUFFERED: "1"
+        STOCKDEVICE_BUILD: "0"
     cache:
       cache_paths:
         - $HOME/Library/Caches/ipatool
