@@ -39,14 +39,12 @@ while read -r name digest; do
   target="$runtime/$name"
   if [ ! -f "$target" ] || [ "$(shasum -a 256 "$target" | awk '{print $1}')" != "$digest" ]; then
     python3 - "$archive" "assets/store-login/$name" "$target.tmp" <<'PYTHON'
-import sys, zipfile
+import hashlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
-    with archive.open(sys.argv[2]) as source, open(sys.argv[3], "wb") as destination:
-        while True:
-            chunk = source.read(1024 * 1024)
-            if not chunk:
-                break
-            destination.write(chunk)
+    data = archive.read(sys.argv[2])
+with open(sys.argv[3], "wb") as destination:
+    destination.write(data)
+print("extracted", sys.argv[2], len(data), hashlib.sha256(data).hexdigest())
 PYTHON
     echo "$digest  $target.tmp" | shasum -a 256 -c -
     mv "$target.tmp" "$target"
