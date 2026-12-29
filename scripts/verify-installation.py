@@ -27,16 +27,16 @@ def inspect(app,platform,*,proof_lock=None):
     member=native.getinfo(item['name'])
     require(member.file_size==item['size'],'Changed native Apple resource size: '+item['name'])
     require(hashlib.sha256(native.read(member)).hexdigest()==item['sha256'],'Changed native Apple resource hash: '+item['name'])
- helper=resources/'StockDeviceHelper.ipa'
- require(helper.is_file(),'Missing StockDeviceHelper.ipa template resource')
- with zipfile.ZipFile(helper) as template:
-  require(template.testzip() is None,'Corrupt StockDeviceHelper.ipa template')
-  hello=template.read('Payload/StockDeviceHelper.app/Info.plist')
-  helper_info=plistlib.loads(hello)
-  require(helper_info.get('CFBundleIdentifier')=='local.ipalab.stockhelper','Unexpected helper template identifier')
-  require('SDHelperRequest' not in helper_info,'Helper template must not embed a run request')
-  require('Payload/StockDeviceHelper.app/StockDeviceHelper' in template.namelist(),'Helper template executable missing')
-  require(not any(n.endswith('embedded.mobileprovision') or n.startswith('Payload/StockDeviceHelper.app/_CodeSignature/') for n in template.namelist()),'Helper template must be unsigned and without a profile')
+  helper=resources/'StockDeviceHelper.ipa'
+  require(helper.is_file(),'Missing StockDeviceHelper.ipa template resource')
+  with zipfile.ZipFile(helper) as template:
+   require(template.testzip() is None,'Corrupt StockDeviceHelper.ipa template')
+   hello=template.read('Payload/StockDeviceHelper.app/Info.plist')
+   helper_info=plistlib.loads(hello)
+   require(helper_info.get('CFBundleIdentifier')=='local.ipalab.stockhelper','Unexpected helper template identifier')
+   require('SDHelperRequest' not in helper_info,'Helper template must not embed a run request')
+   require('Payload/StockDeviceHelper.app/StockDeviceHelper' in template.namelist(),'Helper template executable missing')
+   require(not any(n.endswith('embedded.mobileprovision') or n.startswith('Payload/StockDeviceHelper.app/_CodeSignature/') for n in template.namelist()),'Helper template must be unsigned and without a profile')
  runtime=resources/'NativeStoreRuntime';manifest=json.loads((runtime/'PROVENANCE.json').read_text())
  for name,digest in manifest['sha256'].items():
   require(Path(name).name==name,'Invalid runtime manifest member')
