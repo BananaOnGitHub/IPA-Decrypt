@@ -59,9 +59,12 @@ struct HelperDecryptionReport: Codable {
 private struct HelperEncryptedSlice {
     let cpu: UInt32
     let subtype: UInt32
-    let cryptOffsetInFile: Int
+    let sliceOffset: Int
+    let cryptOffsetInSlice: Int
     let cryptSize: Int
     let cryptIDFileOffset: Int
+
+    var cryptOffsetInFile: Int { sliceOffset + cryptOffsetInSlice }
 }
 
 private enum HelperMachO {
@@ -162,7 +165,8 @@ private enum HelperMachO {
                         result.append(HelperEncryptedSlice(
                             cpu: cpu,
                             subtype: subtype,
-                            cryptOffsetInFile: slice.base + Int(cryptOff),
+                            sliceOffset: slice.base,
+                            cryptOffsetInSlice: Int(cryptOff),
                             cryptSize: Int(cryptSize),
                             cryptIDFileOffset: cursor + 16
                         ))
@@ -357,20 +361,23 @@ enum HelperDecryptEngine {
             guard let encrypted = try output.read(upToCount: slice.cryptSize), encrypted.count == slice.cryptSize else {
                 throw HelperDecryptError.malformedMachO("cannot read encrypted range of \(source.lastPathComponent)")
             }
-            guard let mapped = mmap(
-                nil, slice.cryptSize, PROT_READ, MAP_PRIVATE, fd, off_t(slice.cryptOffsetInFile)
-            ), mapped != UnsafeMutableRawPointer(bitPattern: -1) else {
+            let mappingLength = ((slice.cryptOffsetInSlice + slice.cryptSize + HelperMachO.pageSize - 1)
+                / HelperMachO.pageSize) * HelperMachO.pageSize
+            guard let mapping = mmap(
+                nil, mappingLength, PROT_READ, MAP_PRIVATE, fd, off_t(slice.sliceOffset)
+            ), mapping != UnsafeMutableRawPointer(bitPattern: -1) else {
                 throw HelperDecryptError.mapFailed(source.lastPathComponent, errno)
             }
-            defer { munmap(mapped, slice.cryptSize) }
+            defer { munmap(mapping, mappingLength) }
 
-            let rc = sd_mremap_encrypted(mapped, slice.cryptSize, 2, slice.cpu, slice.subtype)
+            let encryptedAddress = mapping.advanced(by: slice.cryptOffsetInSlice)
+            let rc = sd_mremap_encrypted(encryptedAddress, slice.cryptSize, 2, slice.cpu, slice.subtype)
             guard rc == 0 else {
                 throw HelperDecryptError.fairPlayFailed(source.lastPathComponent, rc, errno)
             }
             // Touching every byte also faults in every page, ensuring a page
             // failure is observable before success is reported.
-            let decrypted = Data(bytes: UnsafeRawPointer(mapped), count: slice.cryptSize)
+            let decrypted = Data(bytes: UnsafeRawPointer(encryptedAddress), count: slice.cryptSize)
             var changed = 0
             for index in 0..<slice.cryptSize where encrypted[index] != decrypted[index] { changed += 1 }
             guard changed > 0 else { throw HelperDecryptError.unchangedSlice(source.lastPathComponent) }

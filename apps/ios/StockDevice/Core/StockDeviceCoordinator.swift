@@ -475,15 +475,22 @@ final class SDStockDeviceCoordinator: ObservableObject {
                       let index = result.files.firstIndex(where: { $0.name == outputName }) else {
                     throw SDHelperResultError.invalidFileList
                 }
+                guard let targetIPA, let appName = request.payloadName else {
+                    throw SDHelperResultError.invalidFileList
+                }
                 let source = result.files[index].url
-                try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
-                try fileManager.moveItem(at: source, to: destination)
+                let published = try SDDecryptedIPAPublisher.publish(
+                    helperIPA: source,
+                    originalIPA: targetIPA,
+                    appName: appName,
+                    destination: destination
+                )
+                try? fileManager.removeItem(at: source)
                 reportFiles[index] = SDHelperRunReport.SDReceivedFile(
                     name: outputName,
                     url: destination,
-                    size: result.files[index].size,
-                    sha256: result.files[index].sha256
+                    size: published.size,
+                    sha256: published.sha256
                 )
             }
 

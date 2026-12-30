@@ -31,11 +31,12 @@ struct StockDeviceCoreTests {
         resultReaderTests()
         machOSignatureTests()
         helperPackageTests()
+        publisherTests()
         if failures > 0 {
             print("FAILED: \(failures) StockDevice core checks")
             exit(1)
         }
-        print("PASS: StockDevice core parser, storage, signing, manifest, retrieval, timeout, integrity and packaging checks")
+        print("PASS: StockDevice core parser, storage, signing, manifest, retrieval, timeout, integrity, packaging and metadata-merge checks")
     }
 
     // MARK: Fixtures
@@ -542,4 +543,43 @@ struct StockDeviceCoreTests {
             check(false, "helper package test threw \(error)")
         }
     }
+    static func publisherTests() {
+        do {
+            let root = try tempDirectory("publisher")
+            defer { try? FileManager.default.removeItem(at: root) }
+            func makeIPA(_ name: String, appData: Data, metadata: Data) throws -> URL {
+                let source = root.appendingPathComponent(name + "-source", isDirectory: true)
+                let app = source.appendingPathComponent("Payload/Test.app", isDirectory: true)
+                try FileManager.default.createDirectory(at: app.appendingPathComponent("SC_Info"), withIntermediateDirectories: true)
+                try Data("info".utf8).write(to: app.appendingPathComponent("Info.plist"))
+                try appData.write(to: app.appendingPathComponent("Test"))
+                try Data("sinf".utf8).write(to: app.appendingPathComponent("SC_Info/Test.sinf"))
+                try metadata.write(to: source.appendingPathComponent("iTunesMetadata.plist"))
+                let ipa = root.appendingPathComponent(name + ".ipa")
+                try FileManager.default.zipItem(at: source, to: ipa, shouldKeepParent: false)
+                return ipa
+            }
+            let original = try makeIPA("original", appData: Data("encrypted-app".utf8), metadata: Data("original metadata".utf8))
+            let helper = try makeIPA("helper", appData: Data("decrypted-app".utf8), metadata: Data("helper metadata".utf8))
+            let destination = root.appendingPathComponent("final.ipa")
+            let published = try SDDecryptedIPAPublisher.publish(
+                helperIPA: helper, originalIPA: original, appName: "Test", destination: destination
+            )
+            let expectedDigest = try SDHashing.sha256Hex(fileAt: destination)
+            check(published.sha256 == expectedDigest && published.size > 0, "published digest")
+            let output = try Archive(url: destination, accessMode: .read, pathEncoding: nil)
+            func read(_ path: String) -> Data {
+                guard let entry = output[path] else { return Data() }
+                var data = Data()
+                _ = try? output.extract(entry) { data.append($0) }
+                return data
+            }
+            check(read("Payload/Test.app/Test") == Data("decrypted-app".utf8), "published decrypted app")
+            check(read("iTunesMetadata.plist") == Data("original metadata".utf8), "original top-level metadata retained")
+            check(read("Payload/Test.app/SC_Info/Test.sinf") == Data("sinf".utf8), "license member retained")
+        } catch {
+            check(false, "publisher test threw \(error)")
+        }
+    }
+
 }

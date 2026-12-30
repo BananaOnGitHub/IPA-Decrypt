@@ -16,6 +16,7 @@ swiftc -parse-as-library -I "$out" \
   "$root/apps/ios/StockDevice/Core/Signing.swift" \
   "$root/apps/ios/StockDevice/Core/HelperPackageBuilder.swift" \
   "$root/apps/ios/StockDevice/Core/HelperResultReader.swift" \
+  "$root/apps/ios/StockDevice/Core/DecryptedIPAPublisher.swift" \
   "$root/apps/ios/StockDevice/Tests/StockDeviceCoreTests.swift" \
   -L "$out" -lZIPFoundation -Xlinker -rpath -Xlinker "$out" \
   -o "$out/StockDeviceCoreTests"
