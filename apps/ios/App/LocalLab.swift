@@ -138,6 +138,9 @@ struct AccountBook: Codable {
         Set((accounts.store + accounts.beta).map(\.owner) + credentials.compactMap(\.owner)).sorted()
     }
     @Published private(set) var verifyingCredentials = false
+    /// Owned by Workspace for the app lifetime; the diagnostics sheet only
+    /// observes it. Processing must continue with that sheet closed.
+    var stockDevice: SDStockDeviceCoordinator?
     private let storeRecovery = StoreSessionRecovery()
     @Published var automaticStoreLogin = UserDefaults.standard.object(forKey: "automatic-store-login") as? Bool ?? true {
         didSet {
@@ -1304,8 +1307,11 @@ struct AccountBook: Codable {
                         storeApp: AppResult? = nil, betaBundle: String? = nil,
                         replacing previous: LocalJob? = nil) throws -> LocalJob {
         let profile = source == .local ? nil : activeProfile(beta: source == .beta)
-        let job = LocalJob(id: previous?.id ?? UUID(), name: name, source: source.rawValue, state: state,
+        let preferred = ProcessingMethod(rawValue: UserDefaults.standard.string(forKey: ProcessingMethod.defaultsKey) ?? "") ?? .credentials
+        let method: ProcessingMethod = source == .beta ? .credentials : preferred
+        var job = LocalJob(id: previous?.id ?? UUID(), name: name, source: source.rawValue, state: state,
                            credentialOwner: profile?.owner, version: version, storeApp: storeApp, betaBundle: betaBundle, originalComplete: false)
+        job.processingMethod = method
         if let previous {
             if FairPlay.isCompleteIPA(path(for: previous, clear: false)) {
                 if let index = jobs.firstIndex(where: { $0.id == previous.id }) { jobs[index].originalComplete = true; persist() }
@@ -1482,14 +1488,33 @@ struct AccountBook: Codable {
         await cacheAppIcon(for: job.id, source: source)
         set(job.id, .imported)
         let receivedJob = jobs.first(where: { $0.id == job.id }) ?? job
-        if !candidateKeys(for: receivedJob).isEmpty { try await decrypt(receivedJob) }
+        if canProcess(receivedJob) { try await decrypt(receivedJob) }
     }
 
     func decrypt(_ job: LocalJob) async throws {
         guard let source = artifact(job, clear: false) else { throw LabError("原始 IPA 不在设备上。") }
+        let destination = path(for: job, clear: true)
+        if job.selectedProcessingMethod == .thisIPhone {
+            guard let stockDevice else { throw LabError("此 iPhone 处理服务尚未初始化，请重新打开应用。") }
+            set(job.id, .decrypting)
+            do {
+                _ = try await stockDevice.decryptOriginalIPA(source: source, destination: destination, progress: { [weak self] text in
+                    self?.action = text
+                })
+                if let index = jobs.firstIndex(where: { $0.id == job.id }) {
+                    jobs[index].processingMethod = .thisIPhone
+                    jobs[index].note = nil
+                }
+                set(job.id, .ready)
+            } catch {
+                set(job.id, .failed, friendly(error))
+                throw error
+            }
+            return
+        }
+
         let credentials = candidateKeys(for: job)
         guard !credentials.isEmpty else { throw LabError("请导入与此 IPA 授权账户对应的 FairPlay 凭据。") }
-        let destination = path(for: job, clear: true)
         set(job.id, .decrypting)
         do {
             try await Task.detached(priority: .userInitiated) {
@@ -1510,6 +1535,29 @@ struct AccountBook: Codable {
 
     func hasCredentials(for job: LocalJob) -> Bool { !candidateKeys(for: job).isEmpty }
 
+    /// Whether the selected processing method has enough local configuration
+    /// to attempt work. Credential behavior remains exactly the old check.
+    func canProcess(_ job: LocalJob) -> Bool {
+        if job.selectedProcessingMethod == .thisIPhone {
+            return stockDevice?.pairing != nil && stockDevice?.signing != nil
+        }
+        return hasCredentials(for: job)
+    }
+
+    /// Changes the method for an original IPA before it is processed. Existing
+    /// ready outputs and their historical method are not rewritten.
+    func setProcessingMethod(_ method: ProcessingMethod, for job: LocalJob) throws {
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }),
+              activeStoreDownloads.contains(job.id) == false else { return }
+        guard jobs[index].state == .imported || jobs[index].state == .failed else { return }
+        jobs[index].processingMethod = method
+        if jobs[index].state == .failed {
+            jobs[index].state = .imported
+            jobs[index].note = nil
+        }
+        persist()
+    }
+
     private func candidateKeys(for job: LocalJob) -> [Data] {
         let owner = job.flow == .local ? nil : job.credentialOwner ?? activeProfile(beta: job.flow == .beta)?.owner
         return CredentialRecords.orderedKeys(credentials, preferredOwner: owner)
@@ -1521,6 +1569,10 @@ struct AccountBook: Codable {
         if let error = error as? CredentialFileReader.Failure { return error.localizedDescription }
         if let error = error as? AppFileLibrary.Failure { return error.localizedDescription }
         if let error = error as? LabError { return error.message }
+        if error is SDCoordinatorError || error is SDHelperPackageError || error is SDHelperResultError
+            || error is SDBackendError || error is SDPairingParseError || error is SDProvisioningProfileError {
+            return error.localizedDescription
+        }
         if let error = error as? StoreIssue {
             return StoreIssuePresentation.message(error.message, diagnostic: error.diagnostic,
                                                   includingDiagnostic: includingDiagnostic)

@@ -8,12 +8,15 @@ import Foundation
 /// parent retrieves those files through HouseArrest/AFC, never through a
 /// listening port.
 enum SDHelperProtocol {
-    static let version = 1
+    static let version = 2
     static let requestInfoPlistKey = "SDHelperRequest"
     static let resultDirectoryName = "Result"
     static let manifestName = "result.json"
     static let payloadName = "payload.bin"
     static let modeProbe = "probe"
+    static let modeDecrypt = "decrypt"
+    static let defaultDecryptedIPAName = "decrypted.ipa"
+    static let decryptionReportName = "decryption-report.json"
 
     static func request(from info: [String: Any]) -> SDHelperRequest? {
         guard let raw = info[requestInfoPlistKey] as? [String: Any],
@@ -25,17 +28,24 @@ enum SDHelperProtocol {
             protocolVersion: version,
             jobID: jobID,
             nonce: nonce,
-            mode: mode
+            mode: mode,
+            payloadName: raw["payloadName"] as? String,
+            outputName: raw["outputName"] as? String,
+            inputSHA256: raw["inputSHA256"] as? String
         )
     }
 
     static func dictionary(for request: SDHelperRequest) -> [String: Any] {
-        [
+        var value: [String: Any] = [
             "protocolVersion": request.protocolVersion,
             "jobID": request.jobID,
             "nonce": request.nonce,
             "mode": request.mode,
         ]
+        if let payloadName = request.payloadName { value["payloadName"] = payloadName }
+        if let outputName = request.outputName { value["outputName"] = outputName }
+        if let inputSHA256 = request.inputSHA256 { value["inputSHA256"] = inputSHA256 }
+        return value
     }
 
     static func encoder() -> JSONEncoder {
@@ -57,13 +67,31 @@ struct SDHelperRequest: Codable, Equatable, Sendable {
     let jobID: String
     let nonce: String
     let mode: String
+    let payloadName: String?
+    let outputName: String?
+    let inputSHA256: String?
 
     static func probe() -> SDHelperRequest {
         SDHelperRequest(
             protocolVersion: SDHelperProtocol.version,
             jobID: UUID().uuidString.lowercased(),
             nonce: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-            mode: SDHelperProtocol.modeProbe
+            mode: SDHelperProtocol.modeProbe,
+            payloadName: nil,
+            outputName: nil,
+            inputSHA256: nil
+        )
+    }
+
+    static func decrypt(payloadName: String, inputSHA256: String) -> SDHelperRequest {
+        SDHelperRequest(
+            protocolVersion: SDHelperProtocol.version,
+            jobID: UUID().uuidString.lowercased(),
+            nonce: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+            mode: SDHelperProtocol.modeDecrypt,
+            payloadName: payloadName,
+            outputName: SDHelperProtocol.defaultDecryptedIPAName,
+            inputSHA256: inputSHA256
         )
     }
 }

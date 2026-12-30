@@ -269,7 +269,7 @@ struct StockDeviceCoreTests {
             try SDHelperManifestValidator.validate(wrongBundle, request: request, helperBundleID: "local.ipalab.stockhelper")
         }
         let wrongNonce = SDHelperManifest(
-            protocolVersion: 1, jobID: request.jobID, nonce: "wrong", helperBundleID: "local.ipalab.stockhelper",
+            protocolVersion: SDHelperProtocol.version, jobID: request.jobID, nonce: "wrong", helperBundleID: "local.ipalab.stockhelper",
             helperVersion: "1", helperBuild: "1", status: "ok", startedAt: Date(), completedAt: Date(),
             files: manifest.files, metadata: nil, failure: nil
         )
@@ -277,7 +277,7 @@ struct StockDeviceCoreTests {
             try SDHelperManifestValidator.validate(wrongNonce, request: request, helperBundleID: "local.ipalab.stockhelper")
         }
         let unsafe = SDHelperManifest(
-            protocolVersion: 1, jobID: request.jobID, nonce: request.nonce, helperBundleID: "local.ipalab.stockhelper",
+            protocolVersion: SDHelperProtocol.version, jobID: request.jobID, nonce: request.nonce, helperBundleID: "local.ipalab.stockhelper",
             helperVersion: "1", helperBuild: "1", status: "ok", startedAt: Date(), completedAt: Date(),
             files: [SDHelperFile(path: "../payload.bin", size: 1, sha256: String(repeating: "a", count: 64))],
             metadata: nil, failure: nil
@@ -286,7 +286,7 @@ struct StockDeviceCoreTests {
             try SDHelperManifestValidator.validate(unsafe, request: request, helperBundleID: "local.ipalab.stockhelper")
         }
         let failed = SDHelperManifest(
-            protocolVersion: 1, jobID: request.jobID, nonce: request.nonce, helperBundleID: "local.ipalab.stockhelper",
+            protocolVersion: SDHelperProtocol.version, jobID: request.jobID, nonce: request.nonce, helperBundleID: "local.ipalab.stockhelper",
             helperVersion: "1", helperBuild: "1", status: "failed", startedAt: Date(), completedAt: Date(),
             files: manifest.files, metadata: nil, failure: "helper boom"
         )
@@ -495,6 +495,49 @@ struct StockDeviceCoreTests {
             let codeResources = try Data(contentsOf: signedApp.appendingPathComponent("_CodeSignature/CodeResources"))
             check(appliedProfile == profile.rawData, "builder applies profile")
             check(codeResources == Data("<plist/>".utf8), "builder retains CodeResources")
+
+            // Decrypt packaging: embed a target app, replicate SINF paths and
+            // make nested bundle directory names opaque to the helper signer.
+            let targetRoot = root.appendingPathComponent("target", isDirectory: true)
+            let targetApp = targetRoot.appendingPathComponent("Payload/Test.app", isDirectory: true)
+            try FileManager.default.createDirectory(at: targetApp.appendingPathComponent("SC_Info"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: targetApp.appendingPathComponent("Frameworks/Lib.framework"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: targetApp.appendingPathComponent("Watch"), withIntermediateDirectories: true)
+            try plist(["CFBundleExecutable": "Test", "CFBundleIdentifier": "test.embedded"]).write(to: targetApp.appendingPathComponent("Info.plist"))
+            let targetExecutable = machO(true)
+            try targetExecutable.write(to: targetApp.appendingPathComponent("Test"))
+            try Data("sinf".utf8).write(to: targetApp.appendingPathComponent("SC_Info/Test.sinf"))
+            try Data("supf".utf8).write(to: targetApp.appendingPathComponent("SC_Info/Test.supf"))
+            try plist([
+                "SinfPaths": ["SC_Info/Test.sinf"],
+                "SinfReplicationPaths": ["Frameworks/Lib.framework/SC_Info/Lib.sinf", "Watch/SC_Info/Test.sinf"],
+            ]).write(to: targetApp.appendingPathComponent("SC_Info/Manifest.plist"))
+            try machO(true).write(to: targetApp.appendingPathComponent("Frameworks/Lib.framework/Lib"))
+            try Data("watch".utf8).write(to: targetApp.appendingPathComponent("Watch/Test.watchkitapp"))
+            let targetIPA = root.appendingPathComponent("Target.ipa")
+            try FileManager.default.zipItem(at: targetRoot, to: targetIPA, shouldKeepParent: false)
+            let targetName = try SDHelperPackageBuilder.targetAppName(inIPA: targetIPA)
+            check(targetName == "Test", "target app discovery")
+            let decryptRequest = SDHelperRequest.decrypt(payloadName: "Test", inputSHA256: String(repeating: "b", count: 64))
+            let decryptOutput = root.appendingPathComponent("decrypt-helper.ipa")
+            let decryptPrepared = try builder.prepare(
+                signing: material, request: decryptRequest, outputURL: decryptOutput,
+                targetIPA: targetIPA, now: Date(timeIntervalSince1970: 2_000)
+            )
+            check(decryptPrepared.embeddedPayloadSHA256 != nil, "embedded target content digest")
+            let decryptUnpacked = root.appendingPathComponent("verify-decrypt", isDirectory: true)
+            try FileManager.default.unzipItem(at: decryptOutput, to: decryptUnpacked)
+            let helperWithPayload = decryptUnpacked.appendingPathComponent("Payload/StockDeviceHelper.app")
+            let embedded = helperWithPayload.appendingPathComponent("EmbeddedPayload/Test")
+            check(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Frameworks/Lib.framework.fpbundle/Lib").path), "nested framework encoded")
+            check(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Frameworks/Lib.framework.fpbundle/SC_Info/Lib.sinf").path), "nested SINF replicated")
+            check(!FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Watch").path), "watch payload removed")
+            let embeddedExecutable = try Data(contentsOf: embedded.appendingPathComponent("Test"))
+            check(embeddedExecutable == targetExecutable, "embedded executable remains byte-identical")
+            let decryptInfo = try PropertyListSerialization.propertyList(
+                from: Data(contentsOf: helperWithPayload.appendingPathComponent("Info.plist")), options: [], format: nil
+            ) as! [String: Any]
+            check(SDHelperProtocol.request(from: decryptInfo) == decryptRequest, "decrypt request embedded")
         } catch {
             check(false, "helper package test threw \(error)")
         }

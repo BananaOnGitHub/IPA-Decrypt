@@ -33,13 +33,16 @@ final class HelperRunState: ObservableObject {
             guard request.protocolVersion == SDHelperProtocol.version else {
                 throw HelperWriteError.unsupportedProtocol(request.protocolVersion)
             }
-            guard request.mode == SDHelperProtocol.modeProbe else {
+            guard request.mode == SDHelperProtocol.modeProbe || request.mode == SDHelperProtocol.modeDecrypt else {
                 throw HelperWriteError.unsupportedMode(request.mode)
             }
-            title = "Running helper probe…"
+            title = request.mode == SDHelperProtocol.modeDecrypt ? "Decrypting embedded app…" : "Running helper probe…"
             detail = "Keep this screen open until it says Delivered."
             let manifest = try await Task.detached(priority: .userInitiated) {
-                try HelperWriter.writeProbe(request: request)
+                if request.mode == SDHelperProtocol.modeDecrypt {
+                    return try HelperDecryptEngine.writeDecrypt(request: request)
+                }
+                return try HelperWriter.writeProbe(request: request)
             }.value
             success = manifest.status == SDHelperManifest.successStatus
             finished = true

@@ -336,7 +336,7 @@
   "在此设备保存密码": "Save password on this device",
   "地区": "Region",
   "填入已保存密码": "Fill Saved Password",
-  "处理方式": "Processing",
+  "处理方式": "Processing Method",
   "处理未完成": "Processing Incomplete",
   "处理状态": "Status",
   "处理记录": "History",
@@ -1073,5 +1073,13 @@
   "6 · 已验证的回传结果": "6 · Verified Handback Result",
   "清单中的每个文件均由父应用重新计算大小和 SHA-256，并在暂存目录完成后原子移动。结果目录保留在 Application Support。": "The parent app recomputes size and SHA-256 for every manifest file and moves the completed staging directory atomically. Result directories remain in Application Support.",
   "启动方式": "Launch method",
-  "未确认": "Not confirmed"
+  "未确认": "Not confirmed",
+  "TestFlight 目前仍使用导入的 FairPlay 凭据；此 iPhone 处理先针对 App Store 和本地 IPA 验证。": "TestFlight still uses imported FairPlay credentials for now; This iPhone processing is validated first for App Store and local IPAs.",
+  "处理方式随每条记录保存。此 iPhone 方式需要先在设备页配置配对、隧道与辅助签名；不会自动回退到凭据。": "The processing method is saved with each record. This iPhone requires pairing, tunnel and helper signing setup first, and does not silently fall back to credentials.",
+  "此 iPhone": "This iPhone",
+  "使用从其他设备导入的 FairPlay 凭据。": "Use FairPlay credentials imported from another device.",
+  "使用已配对 iPhone 的连接进行本机 FairPlay 处理。": "Use paired-device connectivity for local FairPlay processing on this iPhone.",
+  "更改处理方式": "Change Processing Method",
+  "配置此 iPhone": "Configure This iPhone",
+  "此 iPhone 处理服务尚未初始化，请重新打开应用。": "The This iPhone processing service is not initialized. Reopen the app."
 }

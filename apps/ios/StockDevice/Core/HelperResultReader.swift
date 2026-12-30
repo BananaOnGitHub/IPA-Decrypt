@@ -87,6 +87,11 @@ enum SDHelperManifestValidator {
            !seen.contains(SDHelperProtocol.payloadName) {
             throw SDHelperResultError.invalidFileList
         }
+        if request.mode == SDHelperProtocol.modeDecrypt {
+            guard let outputName = request.outputName, seen.contains(outputName) else {
+                throw SDHelperResultError.invalidFileList
+            }
+        }
     }
 
     static func isValidName(_ name: String) -> Bool {

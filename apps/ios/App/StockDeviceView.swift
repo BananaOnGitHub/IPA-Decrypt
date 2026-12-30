@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// sheet so none of the acquisition, credential or export screens change.
 struct StockDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var coordinator = SDStockDeviceCoordinator()
+    @ObservedObject var coordinator: SDStockDeviceCoordinator
 
     var body: some View {
         NavigationStack {
@@ -334,4 +334,48 @@ private struct StockDeviceView: View {
 enum SDImportError: LocalizedError {
     case invalidFile
     var errorDescription: String? { "The selected file is not a supported regular file." }
+}
+
+
+/// Compact two-option selector shown in the existing acquisition screen and
+/// backed by the same persistent default used when a new job is created.
+struct SDProcessingMethodChooser: View {
+    @Binding var selection: ProcessingMethod
+    let deviceAvailable: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row(.credentials, icon: "key", title: L10n.text("FairPlay 凭据"),
+                subtitle: L10n.text("使用从其他设备导入的 FairPlay 凭据。"))
+            Divider().padding(.leading, 36)
+            row(.thisIPhone, icon: "iphone", title: L10n.text("此 iPhone"),
+                subtitle: L10n.text("使用已配对 iPhone 的连接进行本机 FairPlay 处理。"))
+        }
+    }
+
+    private func row(_ method: ProcessingMethod, icon: String, title: String, subtitle: String) -> some View {
+        Button {
+            selection = method
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(selection == method ? Color.accentColor : Color.secondary)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selection == method ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selection == method ? Color.accentColor : Color.secondary.opacity(0.5))
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!deviceAvailable || (method == .thisIPhone && !deviceAvailable))
+        .opacity(deviceAvailable ? 1 : 0.55)
+    }
 }

@@ -36,6 +36,8 @@ enum SDHelperPackageError: LocalizedError, Equatable {
     case invalidInfoPlist
     case signingFailed(Int)
     case verificationFailed(String)
+    case targetAppMissing
+    case targetPayloadChanged
 
     var errorDescription: String? {
         switch self {
@@ -44,6 +46,8 @@ enum SDHelperPackageError: LocalizedError, Equatable {
         case .invalidInfoPlist: return "The helper template Info.plist is invalid."
         case .signingFailed(let code): return "The helper signer returned \(code)."
         case .verificationFailed(let reason): return "The signed helper did not pass verification: \(reason)."
+        case .targetAppMissing: return "The encrypted IPA has no single Payload/*.app."
+        case .targetPayloadChanged: return "Helper signing modified the embedded target app."
         }
     }
 }
@@ -54,6 +58,7 @@ struct SDPreparedHelper: Equatable {
     let request: SDHelperRequest
     let size: Int64
     let sha256: String
+    let embeddedPayloadSHA256: String?
 }
 
 enum SDHashing {
@@ -157,11 +162,33 @@ struct SDHelperPackageBuilder {
         return url
     }
 
+    static let embeddedPayloadDirectory = "EmbeddedPayload"
+    static let opaqueBundleSuffix = ".fpbundle"
+
+    /// Returns the Payload app directory basename without its `.app` suffix.
+    static func targetAppName(inIPA url: URL) throws -> String {
+        guard let archive = try? Archive(url: url, accessMode: .read, pathEncoding: nil) else {
+            throw SDHelperPackageError.targetAppMissing
+        }
+        var found: String?
+        for entry in archive {
+            let components = entry.path.split(separator: "/")
+            guard components.count >= 3, components[0] == "Payload", components[1].hasSuffix(".app") else { continue }
+            let name = components[1].dropLast(4)
+            if found == nil { found = String(name) }
+            if found != String(name) { throw SDHelperPackageError.targetAppMissing }
+        }
+        guard let found, !found.isEmpty, !found.contains("\\"),
+              found != ".", found != ".." else { throw SDHelperPackageError.targetAppMissing }
+        return found
+    }
+
     @discardableResult
     func prepare(
         signing: SDHelperSigningMaterial,
         request: SDHelperRequest,
         outputURL: URL,
+        targetIPA: URL? = nil,
         verify: Bool = true,
         now: Date = Date()
     ) throws -> SDPreparedHelper {
@@ -183,6 +210,22 @@ struct SDHelperPackageBuilder {
         let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
         try fileManager.unzipItem(at: templateURL, to: unpacked)
         let app = try helperApp(in: unpacked)
+        var embeddedPayloadBefore: String?
+        let embeddedTarget: URL?
+        if let targetIPA {
+            guard request.mode == SDHelperProtocol.modeDecrypt,
+                  let payloadName = request.payloadName, !payloadName.isEmpty else {
+                throw SDHelperPackageError.invalidTemplate("decrypt request lacks payloadName")
+            }
+            let actualName = try Self.targetAppName(inIPA: targetIPA)
+            guard actualName == payloadName else {
+                throw SDHelperPackageError.invalidTemplate("payloadName does not match target app")
+            }
+            embeddedTarget = try embedTarget(targetIPA, appName: payloadName, helperApp: app, work: work)
+            embeddedPayloadBefore = try hashTree(embeddedTarget!)
+        } else {
+            embeddedTarget = nil
+        }
         let infoURL = app.appendingPathComponent("Info.plist")
         guard let infoData = try? Data(contentsOf: infoURL),
               var info = (try? PropertyListSerialization.propertyList(from: infoData, options: [], format: nil)) as? [String: Any] else {
@@ -203,6 +246,10 @@ struct SDHelperPackageBuilder {
         try signing.profile.rawData.write(to: app.appendingPathComponent("embedded.mobileprovision"), options: .atomic)
 
         try signer.sign(folder: unpacked, material: signing)
+        if let embeddedTarget, let before = embeddedPayloadBefore {
+            let after = try hashTree(embeddedTarget)
+            guard after == before else { throw SDHelperPackageError.targetPayloadChanged }
+        }
 
         if verify {
             try SDHelperSignatureVerifier.verify(
@@ -226,10 +273,112 @@ struct SDHelperPackageBuilder {
             bundleIdentifier: signing.bundleIdentifier,
             request: request,
             size: Int64(values.fileSize ?? 0),
-            sha256: try SDHashing.sha256Hex(fileAt: outputURL)
+            sha256: try SDHashing.sha256Hex(fileAt: outputURL),
+            embeddedPayloadSHA256: embeddedPayloadBefore
         )
         try verifyArchive(prepared)
         return prepared
+    }
+
+    private func embedTarget(_ ipa: URL, appName: String, helperApp app: URL, work: URL) throws -> URL {
+        let extracted = work.appendingPathComponent("target", isDirectory: true)
+        try fileManager.unzipItem(at: ipa, to: extracted)
+        let payload = extracted.appendingPathComponent("Payload", isDirectory: true)
+        let entries = try fileManager.contentsOfDirectory(
+            at: payload, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]
+        )
+        let apps = entries.filter {
+            $0.pathExtension.lowercased() == "app" && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        guard apps.count == 1, let targetApp = apps.first else { throw SDHelperPackageError.targetAppMissing }
+        let watch = targetApp.appendingPathComponent("Watch", isDirectory: true)
+        if fileManager.fileExists(atPath: watch.path) { try fileManager.removeItem(at: watch) }
+        try replicateSINF(in: targetApp)
+        let destination = app.appendingPathComponent(Self.embeddedPayloadDirectory, isDirectory: true)
+            .appendingPathComponent(appName, isDirectory: true)
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        try copyEmbeddedChildren(from: targetApp, to: destination)
+        return destination
+    }
+
+    /// `installd` normally copies the main SINF to every SinfReplicationPaths
+    /// target. An embedded payload is not installed by installd, so reproduce
+    /// that layout before making directory names opaque to the helper signer.
+    private func replicateSINF(in app: URL) throws {
+        let manifestURL = app.appendingPathComponent("SC_Info/Manifest.plist")
+        guard let data = try? Data(contentsOf: manifestURL),
+              let manifest = (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any],
+              let sinfPaths = manifest["SinfPaths"] as? [String],
+              let mainRelative = sinfPaths.first,
+              let replications = manifest["SinfReplicationPaths"] as? [String] else { return }
+        let mainSINF = app.appendingPathComponent(mainRelative)
+        guard fileManager.fileExists(atPath: mainSINF.path), let bytes = try? Data(contentsOf: mainSINF) else { return }
+        for relative in replications {
+            guard !relative.hasPrefix("Watch/"), !relative.contains(".."), !relative.hasPrefix("/") else { continue }
+            let dest = app.appendingPathComponent(relative)
+            if !fileManager.fileExists(atPath: dest.path) {
+                try fileManager.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try bytes.write(to: dest, options: .atomic)
+            }
+        }
+    }
+
+    /// Directory suffixes are encoded so zsign does not recursively re-sign
+    /// the embedded target's frameworks/extensions. The helper strips the
+    /// suffix when building the output IPA.
+    private func copyEmbeddedChildren(from source: URL, to destination: URL) throws {
+        let children = try fileManager.contentsOfDirectory(
+            at: source,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: []
+        ).sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for child in children {
+            let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values.isSymbolicLink == true {
+                let target = try fileManager.destinationOfSymbolicLink(atPath: child.path)
+                let opaqueTarget = target.split(separator: "/", omittingEmptySubsequences: false)
+                    .map { Self.opaqueBundleName(String($0)) }.joined(separator: "/")
+                try fileManager.createSymbolicLink(
+                    atPath: destination.appendingPathComponent(Self.opaqueBundleName(child.lastPathComponent)).path,
+                    withDestinationPath: opaqueTarget
+                )
+            } else if values.isDirectory == true {
+                let next = destination.appendingPathComponent(Self.opaqueBundleName(child.lastPathComponent), isDirectory: true)
+                try fileManager.createDirectory(at: next, withIntermediateDirectories: true)
+                try copyEmbeddedChildren(from: child, to: next)
+            } else {
+                try fileManager.copyItem(at: child, to: destination.appendingPathComponent(child.lastPathComponent))
+            }
+        }
+    }
+
+    private static func opaqueBundleName(_ name: String) -> String {
+        let suffixes = [".app", ".appex", ".framework", ".xctest"]
+        return suffixes.contains(where: { name.hasSuffix($0) }) ? name + opaqueBundleSuffix : name
+    }
+
+    /// Exact content hash of every regular file, plus directory and symlink
+    /// names. Used to prove helper signing left the embedded target untouched.
+    private func hashTree(_ root: URL) throws -> String {
+        var records: [String] = []
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+        guard let enumerator = fileManager.enumerator(
+            at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }
+        ) else { throw SDHelperPackageError.targetPayloadChanged }
+        for case let url as URL in enumerator {
+            let relative = String(url.path.dropFirst(root.path.count).drop(while: { $0 == "/" }))
+            let values = try url.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true {
+                let target = try fileManager.destinationOfSymbolicLink(atPath: url.path)
+                records.append("L \(relative) -> \(target)")
+            } else if values.isDirectory == true {
+                records.append("D \(relative)")
+            } else if values.isRegularFile == true {
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                records.append("F \(relative) \(values.fileSize ?? 0) \(try SDHashing.sha256Hex(fileAt: url))")
+            }
+        }
+        return SDHashing.sha256Hex(Data(records.sorted().joined(separator: "\n").utf8))
     }
 
     private func helperApp(in unpacked: URL) throws -> URL {

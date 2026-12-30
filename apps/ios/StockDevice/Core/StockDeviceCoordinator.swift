@@ -57,6 +57,7 @@ enum SDCoordinatorError: LocalizedError {
     case noSigning
     case helperExecutableMissing
     case helperCleanupFailed(String)
+    case busy
 
     var errorDescription: String? {
         switch self {
@@ -71,6 +72,8 @@ enum SDCoordinatorError: LocalizedError {
             return "The helper template has no executable name."
         case .helperCleanupFailed(let reason):
             return "The helper result was retrieved, but helper cleanup failed: \(reason)."
+        case .busy:
+            return "Another Stock iPhone operation is already running."
         }
     }
 }
@@ -294,13 +297,71 @@ final class SDStockDeviceCoordinator: ObservableObject {
         current?.close()
     }
 
-    // MARK: Helper probe
+    // MARK: Helper probe and decryption
 
     func runHelperProbe() async {
         guard !isBusy else { return }
-        activity = "Preparing the helper probe"
         lastError = nil
         lastReport = nil
+        do {
+            let report = try await performRun(
+                request: SDHelperRequest.probe(),
+                targetIPA: nil,
+                moveOutputTo: nil,
+                progress: nil
+            )
+            lastReport = report
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+        activity = nil
+    }
+
+    /// Runs a real decrypt job using persistent pairing/signing configuration.
+    /// The verified helper IPA is moved to `destination`, the caller's normal
+    /// job output path. Throws so LocalLab can mark the job failed and retain
+    /// the original IPA.
+    func decryptOriginalIPA(
+        source: URL,
+        destination: URL,
+        progress: @escaping (String) -> Void
+    ) async throws -> SDHelperRunReport {
+        guard !isBusy else { throw SDCoordinatorError.busy }
+        lastError = nil
+        lastReport = nil
+        do {
+            let appName = try SDHelperPackageBuilder.targetAppName(inIPA: source)
+            let digest = try SDHashing.sha256Hex(fileAt: source)
+            let request = SDHelperRequest.decrypt(payloadName: appName, inputSHA256: digest)
+            let report = try await performRun(
+                request: request,
+                targetIPA: source,
+                moveOutputTo: destination,
+                progress: progress
+            )
+            lastReport = report
+            lastError = nil
+            activity = nil
+            return report
+        } catch {
+            lastError = error.localizedDescription
+            activity = nil
+            throw error
+        }
+    }
+
+    private func performRun(
+        request: SDHelperRequest,
+        targetIPA: URL?,
+        moveOutputTo destination: URL?,
+        progress: ((String) -> Void)?
+    ) async throws -> SDHelperRunReport {
+        func stage(_ text: String) {
+            activity = text
+            progress?(text)
+        }
+        stage(request.mode == SDHelperProtocol.modeDecrypt ? "Preparing the device decryption" : "Preparing the helper probe")
         let runRoot = fileManager.temporaryDirectory
             .appendingPathComponent("StockDevice-run-\(UUID().uuidString)", isDirectory: true)
         let helperURL = runRoot.appendingPathComponent("StockDeviceHelper.ipa")
@@ -308,6 +369,7 @@ final class SDStockDeviceCoordinator: ObservableObject {
         var helperRemoved = false
         var helperBundleID = ""
         var prepared: SDPreparedHelper?
+        defer { try? fileManager.removeItem(at: runRoot) }
 
         do {
             guard let material = try signingStore.load() else { throw SDCoordinatorError.noSigning }
@@ -324,32 +386,36 @@ final class SDStockDeviceCoordinator: ObservableObject {
                 throw SDCoordinatorError.noTunnel
             }
 
-            let request = SDHelperRequest.probe()
             let template = try SDHelperPackageBuilder.bundledTemplate()
             #if canImport(ZSign)
             let builder = SDHelperPackageBuilder(templateURL: template, signer: SDZSignHelperSigner())
             #else
             let builder = SDHelperPackageBuilder(templateURL: template, signer: MissingStockDeviceSigner())
             #endif
-            activity = "Embedding the request and signing the helper"
+            stage(request.mode == SDHelperProtocol.modeDecrypt
+                ? "Embedding the app and signing the helper with FairPlay resources"
+                : "Embedding the request and signing the helper")
             prepared = try await runDetached {
-                try builder.prepare(signing: material, request: request, outputURL: helperURL)
+                try builder.prepare(
+                    signing: material,
+                    request: request,
+                    outputURL: helperURL,
+                    targetIPA: targetIPA
+                )
             }
             guard let prepared else { throw SDCoordinatorError.helperExecutableMissing }
             helperBundleID = prepared.bundleIdentifier
 
-            activity = "Installing the development-signed helper"
+            stage("Installing the development-signed helper")
             if let existing = session {
                 _ = try? await runDetached { try existing.uninstall(bundleID: prepared.bundleIdentifier) }
             }
-            // Mark as potentially present before the request so a partial
-            // install is also cleaned up if the service reports failure.
             installed = true
             try await withReconnect({ session in
                 try session.install(ipaPath: prepared.ipaURL.path, bundleID: prepared.bundleIdentifier)
             })
 
-            activity = "Launching and monitoring the helper"
+            stage(request.mode == SDHelperProtocol.modeDecrypt ? "Launching the helper to process FairPlay slices" : "Launching and monitoring the helper")
             let launch = try await withReconnect { session in
                 try session.launch(bundleID: prepared.bundleIdentifier)
             }
@@ -358,15 +424,23 @@ final class SDStockDeviceCoordinator: ObservableObject {
             if let processes = try? await withReconnect({ session in
                 try session.processes(bundleID: "")
             }) {
-                // executable paths live in bundle containers and generally do
-                // not include the bundle identifier; match the launched PID.
                 processObserved = processes.contains(where: { $0.pid == pid })
             }
 
-            activity = "Retrieving and verifying the helper result"
-            let destination = resultsRoot.appendingPathComponent(request.jobID, isDirectory: true)
-            let primaryReader = SDHelperResultReader(timeout: 15, pollInterval: 0.5)
-            let recoveryReader = SDHelperResultReader(timeout: 15, pollInterval: 0.5)
+            stage("Retrieving and verifying the helper result")
+            // The result directory is unique per job. A decrypted IPA can be
+            // large, so put it outside the per-run temporary root.
+            let receivedRoot = resultsRoot.appendingPathComponent(request.jobID, isDirectory: true)
+            let primaryReader = SDHelperResultReader(
+                timeout: 60,
+                pollInterval: 0.5,
+                maximumFileBytes: 8 * 1024 * 1024 * 1024
+            )
+            let recoveryReader = SDHelperResultReader(
+                timeout: 60,
+                pollInterval: 0.5,
+                maximumFileBytes: 8 * 1024 * 1024 * 1024
+            )
             let result: SDRetrievedHelperResult
             do {
                 guard let current = session else { throw SDBackendError(code: "session_invalid", message: "No session") }
@@ -375,13 +449,10 @@ final class SDStockDeviceCoordinator: ObservableObject {
                         session: current,
                         helperBundleID: prepared.bundleIdentifier,
                         request: request,
-                        destinationDirectory: destination
+                        destinationDirectory: receivedRoot
                     )
                 }
             } catch {
-                // The helper keeps running (or leaves Documents) if the local
-                // session drops or the device sleeps. Reopen once and resume
-                // retrieval without reinstalling the helper.
                 guard Self.isRecoverableResultFailure(error) else { throw error }
                 try await connectInternal(reconnecting: true)
                 guard let reopened = session else { throw SDBackendError(code: "session_invalid", message: "No session") }
@@ -390,12 +461,33 @@ final class SDStockDeviceCoordinator: ObservableObject {
                         session: reopened,
                         helperBundleID: prepared.bundleIdentifier,
                         request: request,
-                        destinationDirectory: destination
+                        destinationDirectory: receivedRoot
                     )
                 }
             }
 
-            activity = "Removing the helper"
+            var reportFiles = result.files.map {
+                SDHelperRunReport.SDReceivedFile(name: $0.name, url: $0.url, size: $0.size, sha256: $0.sha256)
+            }
+            if let destination {
+                guard request.mode == SDHelperProtocol.modeDecrypt,
+                      let outputName = request.outputName,
+                      let index = result.files.firstIndex(where: { $0.name == outputName }) else {
+                    throw SDHelperResultError.invalidFileList
+                }
+                let source = result.files[index].url
+                try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if fileManager.fileExists(atPath: destination.path) { try fileManager.removeItem(at: destination) }
+                try fileManager.moveItem(at: source, to: destination)
+                reportFiles[index] = SDHelperRunReport.SDReceivedFile(
+                    name: outputName,
+                    url: destination,
+                    size: result.files[index].size,
+                    sha256: result.files[index].sha256
+                )
+            }
+
+            stage("Removing the helper")
             do {
                 try await withReconnect { session in
                     try session.uninstall(bundleID: prepared.bundleIdentifier)
@@ -415,33 +507,24 @@ final class SDStockDeviceCoordinator: ObservableObject {
                 launchMethod: launch.method,
                 processObserved: processObserved,
                 manifest: result.manifest,
-                files: result.files.map {
-                    SDHelperRunReport.SDReceivedFile(
-                        name: $0.name,
-                        url: $0.url,
-                        size: $0.size,
-                        sha256: $0.sha256
-                    )
-                },
+                files: reportFiles,
                 helperRemoved: helperRemoved,
                 completedAt: Date()
             )
-            lastReport = report
             activity = nil
+            return report
         } catch {
-            lastError = error.localizedDescription
             if installed, !helperBundleID.isEmpty {
-                // Best-effort cleanup on every failure path. Keep the
-                // retrieval error as the primary diagnosis.
-                activity = "Cleaning up the helper after failure"
+                stage("Cleaning up the helper after failure")
                 let cleanup = await recoverCleanup(bundleID: helperBundleID)
                 if !cleanup {
-                    lastError = "\(error.localizedDescription) Cleanup of \(helperBundleID) also failed."
+                    throw SDCoordinatorError.helperCleanupFailed(
+                        "\(error.localizedDescription) Cleanup of \(helperBundleID) also failed."
+                    )
                 }
             }
-            activity = nil
+            throw error
         }
-        try? fileManager.removeItem(at: runRoot)
     }
 
     private static func isRecoverableResultFailure(_ error: Error) -> Bool {

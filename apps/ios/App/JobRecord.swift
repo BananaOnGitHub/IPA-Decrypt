@@ -1,6 +1,17 @@
 import Foundation
 import CryptoKit
 
+
+/// User-selected FairPlay processing path. Persisted on each job so changing
+/// the app default never reinterprets existing history.
+enum ProcessingMethod: String, CaseIterable, Codable, Identifiable {
+    case credentials
+    case thisIPhone
+
+    static let defaultsKey = "processing.method.default"
+    var id: String { rawValue }
+}
+
 enum Flow: String, CaseIterable, Identifiable {
     case store = "App Store", beta = "TestFlight", local = "本地 IPA"
     var id: String { rawValue }
@@ -78,8 +89,10 @@ struct LocalJob: Codable, Identifiable {
     var appVersion: String? = nil
     var buildVersion: String? = nil
     var originalDigest: PackageDigest? = nil
+    var processingMethod: ProcessingMethod? = nil
 
     var flow: Flow? { Flow(rawValue: source) }
+    var selectedProcessingMethod: ProcessingMethod { processingMethod ?? .credentials }
     var versionTitle: String? {
         guard let appVersion else { return nil }
         return buildVersion.map { "\(appVersion) (\($0))" } ?? appVersion

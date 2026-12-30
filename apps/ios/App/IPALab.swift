@@ -55,6 +55,8 @@ import UniformTypeIdentifiers
 @MainActor private struct Workspace: View {
     @ObservedObject private var interfaceLanguage = InterfaceLanguagePreferences.shared
     @StateObject private var model = LocalLab()
+    @StateObject private var stockDevice = SDStockDeviceCoordinator()
+    @AppStorage(ProcessingMethod.defaultsKey) private var defaultProcessingMethodRaw = ProcessingMethod.credentials.rawValue
     @State private var page = 0
     @State private var flow: Flow = .store
     @State private var query = ""
@@ -129,6 +131,7 @@ import UniformTypeIdentifiers
         }
         .tint(Color(uiColor: .systemBlue))
         .task {
+            model.stockDevice = stockDevice
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--recovery-verification-check") { model.askingCode = true }
             #endif
@@ -141,7 +144,7 @@ import UniformTypeIdentifiers
         .sheet(isPresented: $showCredentials, onDismiss: { credentialImport = nil; credentialJob = nil }) {
             CredentialsSheet(model: model, owner: credentialOwner, incomingFile: credentialImport, targetJob: credentialJob, onUse: { if model.jobs.isEmpty { page = 0 } else { showHistory() } })
         }
-        .sheet(isPresented: $showStockDevice) { StockDeviceSheet() }
+        .sheet(isPresented: $showStockDevice) { StockDeviceSheet(coordinator: stockDevice) }
         .sheet(item: $versionApp, onDismiss: presentPendingCredential) { app in
             VersionPicker(model: model, app: app) { version in
                 versionApp = nil
@@ -239,6 +242,23 @@ import UniformTypeIdentifiers
         }
     }
 
+    private func processingMethodTitle(_ method: ProcessingMethod) -> String {
+        switch method {
+        case .credentials: return L10n.text("FairPlay 凭据")
+        case .thisIPhone: return L10n.text("此 iPhone")
+        }
+    }
+
+    private var defaultProcessingMethodBinding: Binding<ProcessingMethod> {
+        Binding(
+            get: {
+                if flow == .beta { return .credentials }
+                return ProcessingMethod(rawValue: defaultProcessingMethodRaw) ?? .credentials
+            },
+            set: { defaultProcessingMethodRaw = $0.rawValue }
+        )
+    }
+
     private var accountToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button(L10n.text("Stock iPhone 设备"), systemImage: "iphone.gen3") {
@@ -258,6 +278,18 @@ import UniformTypeIdentifiers
                 }
                 .pickerStyle(.segmented)
                 .disabled(busy)
+            }
+
+            Section {
+                SDProcessingMethodChooser(selection: defaultProcessingMethodBinding, deviceAvailable: flow != .beta)
+            } header: {
+                Text(L10n.text("处理方式"))
+            } footer: {
+                if flow == .beta {
+                    Text(L10n.text("TestFlight 目前仍使用导入的 FairPlay 凭据；此 iPhone 处理先针对 App Store 和本地 IPA 验证。"))
+                } else {
+                    Text(L10n.text("处理方式随每条记录保存。此 iPhone 方式需要先在设备页配置配对、隧道与辅助签名；不会自动回退到凭据。"))
+                }
             }
 
             switch flow {
@@ -532,6 +564,17 @@ import UniformTypeIdentifiers
                                 Button(L10n.text("管理 TestFlight 账户"), systemImage: "person.crop.circle") { accountsFor = .beta }
                             }
                         }
+                        if original != nil, job.state == .imported || job.state == .failed {
+                            Menu(L10n.text("更改处理方式"), systemImage: "switch.2") {
+                                ForEach(ProcessingMethod.allCases) { method in
+                                    Button {
+                                        try? model.setProcessingMethod(method, for: job)
+                                    } label: {
+                                        Label(processingMethodTitle(method), systemImage: job.selectedProcessingMethod == method ? "checkmark" : "circle")
+                                    }
+                                }
+                            }
+                        }
                         Button(L10n.text("删除记录"), systemImage: "trash", role: .destructive) { deleting = job }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -563,9 +606,14 @@ import UniformTypeIdentifiers
                         chooseExport(job, decrypted: decrypted, destination: .share)
                     }
                 } else if original != nil, job.state == .failed || job.state == .imported {
-                    if model.hasCredentials(for: job) {
+                    if model.canProcess(job) {
                         recordAction(job.state == .failed ? "重试解密" : "解密 IPA", "lock.open") {
                             run("正在解密") { try await model.decrypt(job) }
+                        }
+                    } else if job.selectedProcessingMethod == .thisIPhone {
+                        recordAction("配置此 iPhone", "iphone") {
+                            stockDevice.refreshStores()
+                            showStockDevice = true
                         }
                     } else {
                         recordAction("导入 FairPlay 凭据", "key") { openCredentials(owner(for: job), job: job) }
@@ -593,6 +641,8 @@ import UniformTypeIdentifiers
                            tint: historyStateTint(job.state), fill: historyStateTint(job.state).opacity(0.10))
             HistoryMetaTag(icon: historySourceIcon(job.source), text: L10n.text(job.source),
                            tint: historySourceTint(job.source), fill: historySourceTint(job.source).opacity(0.10))
+            HistoryMetaTag(icon: job.selectedProcessingMethod == .thisIPhone ? "iphone" : "key",
+                           text: processingMethodTitle(job.selectedProcessingMethod), tint: neutral)
             if let version = job.versionTitle {
                 HistoryMetaTag(icon: "cube", text: "v" + version, tint: neutral)
                     .accessibilityLabel(L10n.format("App 版本 {0}", [L10n.text(version)]))
