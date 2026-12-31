@@ -547,20 +547,20 @@ struct StockDeviceCoreTests {
         do {
             let root = try tempDirectory("publisher")
             defer { try? FileManager.default.removeItem(at: root) }
-            func makeIPA(_ name: String, appData: Data, metadata: Data) throws -> URL {
+            func makeIPA(_ name: String, appData: Data, metadata: Data, sinf: Data = Data("sinf".utf8)) throws -> URL {
                 let source = root.appendingPathComponent(name + "-source", isDirectory: true)
                 let app = source.appendingPathComponent("Payload/Test.app", isDirectory: true)
                 try FileManager.default.createDirectory(at: app.appendingPathComponent("SC_Info"), withIntermediateDirectories: true)
                 try Data("info".utf8).write(to: app.appendingPathComponent("Info.plist"))
                 try appData.write(to: app.appendingPathComponent("Test"))
-                try Data("sinf".utf8).write(to: app.appendingPathComponent("SC_Info/Test.sinf"))
+                try sinf.write(to: app.appendingPathComponent("SC_Info/Test.sinf"))
                 try metadata.write(to: source.appendingPathComponent("iTunesMetadata.plist"))
                 let ipa = root.appendingPathComponent(name + ".ipa")
                 try FileManager.default.zipItem(at: source, to: ipa, shouldKeepParent: false)
                 return ipa
             }
             let original = try makeIPA("original", appData: Data("encrypted-app".utf8), metadata: Data("original metadata".utf8))
-            let helper = try makeIPA("helper", appData: Data("decrypted-app".utf8), metadata: Data("helper metadata".utf8))
+            let helper = try makeIPA("helper", appData: Data("decrypted-app".utf8), metadata: Data("helper metadata".utf8), sinf: Data("helper sinf".utf8))
             let destination = root.appendingPathComponent("final.ipa")
             let published = try SDDecryptedIPAPublisher.publish(
                 helperIPA: helper, originalIPA: original, appName: "Test", destination: destination
@@ -576,7 +576,7 @@ struct StockDeviceCoreTests {
             }
             check(read("Payload/Test.app/Test") == Data("decrypted-app".utf8), "published decrypted app")
             check(read("iTunesMetadata.plist") == Data("original metadata".utf8), "original top-level metadata retained")
-            check(read("Payload/Test.app/SC_Info/Test.sinf") == Data("sinf".utf8), "license member retained")
+            check(read("Payload/Test.app/SC_Info/Test.sinf") == Data("sinf".utf8), "original license member retained")
         } catch {
             check(false, "publisher test threw \(error)")
         }

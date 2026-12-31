@@ -44,6 +44,9 @@ enum SDDecryptedIPAPublisher {
             let value = normalized(path)
             return value == appRoot || value.hasPrefix(prefix)
         }
+        func isLicenseMember(_ path: String) -> Bool {
+            path.split(separator: "/").contains("SC_Info")
+        }
         guard helper.contains(where: { entry in
             entry.path.hasPrefix(prefix) && !entry.path.hasSuffix("/")
         }) else {
@@ -99,14 +102,16 @@ enum SDDecryptedIPAPublisher {
             }
         }
 
-        // Original non-app files, including the original Payload directory entry.
-        for entry in original where !isAppContent(entry.path) {
+        // Original non-app files and all SC_Info licenses. The helper cannot
+        // rely on reading SC_Info from its own installed bundle under iOS
+        // sandbox policy, so licenses come verbatim from the original IPA.
+        for entry in original where !isAppContent(entry.path) || isLicenseMember(entry.path) {
             if normalized(entry.path) == "Payload" && entry.type != .directory { continue }
             try add(entry, from: original)
         }
-        // Decrypted app tree from the helper; the helper's bare Payload/ root is
-        // already represented by the original entry above.
-        for entry in helper where isAppContent(entry.path) {
+        // Decrypted app tree from the helper; original Payload/ and SC_Info
+        // members were added above.
+        for entry in helper where isAppContent(entry.path) && !isLicenseMember(entry.path) {
             try add(entry, from: helper)
         }
 

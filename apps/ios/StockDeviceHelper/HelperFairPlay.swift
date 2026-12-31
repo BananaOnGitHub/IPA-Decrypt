@@ -333,6 +333,11 @@ enum HelperDecryptEngine {
                     .map { decodeBundleComponent(String($0)) }.joined(separator: "/")
                 try fileManager.createSymbolicLink(atPath: out.path, withDestinationPath: decodedTarget)
             } else if values.isDirectory == true {
+                // The app sandbox can deny the helper process access to
+                // SC_Info inside its own installed bundle, even though
+                // fairplayd reads those files successfully. The parent
+                // restores original SC_Info members when publishing the IPA.
+                if child.lastPathComponent == "SC_Info" { continue }
                 try fileManager.createDirectory(at: out, withIntermediateDirectories: true)
                 try copyAndDecrypt(source: child, destination: out, relativePath: relative, reports: &reports)
             } else {

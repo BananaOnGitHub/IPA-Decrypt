@@ -105,7 +105,10 @@ The refreshed unsigned IPA is copied to:
 
 `../IPA-Decrypt-iOS-1.1.7-unsigned-stockdevice.ipa` (workspace root)
 
-## 4. Physical proof gate — not yet executed for decrypt
+## 4. Physical proof gate — initial device run found a sandbox detail
+
+The first licensed ElevenLabs attempt reached helper execution. The helper launched and reported failure because FileManager could not copy `FBAEMKit.sinf` from `SC_Info` inside its installed bundle. This matches the public FairPlayed observation that the app sandbox can deny reading its own embedded `SC_Info`; only `fairplayd` needs those files. The helper now skips `SC_Info` during output copying, and `SDDecryptedIPAPublisher` copies all original `SC_Info` license members from the original IPA into the final output. Unit coverage asserts the original SINF wins over helper data. **No successful encrypted IPA decryption is claimed yet.**
+
 
 1. Re-sign and install the new unsigned artifact with the existing development identity/profile.
 2. Keep the existing external tunnel running and confirm pairing/signing are still shown in Stock iPhone Device (stored in Keychain/persistent files; update install may retain them).
@@ -117,7 +120,7 @@ The refreshed unsigned IPA is copied to:
    - output IPA appears in the existing history/output path and exports normally;
    - all encrypted arm64 app/framework/extension slices in output have `cryptid=0`;
    - decrypted report shows successful slices and fallback wasn’t used;
-   - `iTunesMetadata.plist`/top-level metadata and `SC_Info` are retained by default;
+   - `iTunesMetadata.plist`/top-level metadata and original `SC_Info` are retained by default;
    - helper is uninstalled;
    - mismatch-account test fails clearly rather than producing a falsely “ready” IPA.
 7. TestFlight remains on credential backend; test only after App Store proof passes.
