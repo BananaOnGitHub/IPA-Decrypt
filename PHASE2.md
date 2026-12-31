@@ -2,7 +2,7 @@
 
 **Branch:** `feature/phase1-stock-device-infrastructure`  
 **Base:** Phase 1 final at `fe76e0b`  
-**Current implementation:** `a185fb9`  
+**Current implementation:** `8e837e7`  
 **Status:** helper-side FairPlay processing, embedding, protocol v2 and processing-method integration are implemented and built. **Physical decryption of an owned encrypted App Store IPA is the remaining proof gate.**
 
 ## 1. What is implemented
@@ -99,7 +99,8 @@ Codemagic:
 | Build | Commit | Result | Artifact |
 | --- | --- | --- | --- |
 | `6b34c85c82ac2f3f70808b82` | `25965d5` | **success** | initial Phase 2 helper/backend build |
-| `6b34cbe6989fe6217d003ebb` | `a185fb9` | **success** | final artifact, 106,307,297 bytes, SHA-256 `bbaac0359cb938dfbc0207c980fe08b2d6856d26c8bec59f195b36b73925d3af` |
+| `6b34cbe6989fe6217d003ebb` | `a185fb9` | **success** | metadata-preserving helper output, 106,307,297 bytes |
+| `6b35a4353b6491a2f875a2c6` | `8e837e7` | **success** | latest artifact, 106,308,357 bytes, SHA-256 `060cd16e3998d4c4c517ba7bcf6326e4f8005ab882767c4729bcf20a4260b39c`; skips unreadable embedded SC_Info and restores originals |
 
 The refreshed unsigned IPA is copied to:
 
