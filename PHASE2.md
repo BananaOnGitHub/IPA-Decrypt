@@ -2,7 +2,7 @@
 
 **Branch:** `feature/phase1-stock-device-infrastructure`  
 **Base:** Phase 1 final at `fe76e0b`  
-**Current implementation:** `8e837e7`  
+**Current implementation:** pending dylib-opacity build  
 **Status:** helper-side FairPlay processing, embedding, protocol v2 and processing-method integration are implemented and built. **Physical decryption of an owned encrypted App Store IPA is the remaining proof gate.**
 
 ## 1. What is implemented
@@ -107,6 +107,8 @@ The refreshed unsigned IPA is copied to:
 `../IPA-Decrypt-iOS-1.1.7-unsigned-stockdevice.ipa` (workspace root)
 
 ## 4. Physical proof gate — initial device run found a sandbox detail
+
+The next reported app issue (YouTube and Canva) was `Helper signing modified the embedded target app`. The pinned zsign implementation recursively collects **every regular file ending in `.dylib` anywhere in the tree** and signs it, even inside `.fpbundle` directories. Parent embedding now also encodes `.dylib` filenames as `<name>.dylib.fpbundle`; the helper already strips `.fpbundle` for any child, so output restores the original filename. A unit fixture covers this. Covering this signer quirk without changing payload bytes is required for apps shipping resource dynamic libraries.
 
 The first licensed ElevenLabs attempt reached helper execution. The helper launched and reported failure because FileManager could not copy `FBAEMKit.sinf` from `SC_Info` inside its installed bundle. This matches the public FairPlayed observation that the app sandbox can deny reading its own embedded `SC_Info`; only `fairplayd` needs those files. The helper now skips `SC_Info` during output copying, and `SDDecryptedIPAPublisher` copies all original `SC_Info` license members from the original IPA into the final output. Unit coverage asserts the original SINF wins over helper data. **No successful encrypted IPA decryption is claimed yet.**
 

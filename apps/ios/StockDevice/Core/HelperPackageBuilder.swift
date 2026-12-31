@@ -347,13 +347,19 @@ struct SDHelperPackageBuilder {
                 try fileManager.createDirectory(at: next, withIntermediateDirectories: true)
                 try copyEmbeddedChildren(from: child, to: next)
             } else {
-                try fileManager.copyItem(at: child, to: destination.appendingPathComponent(child.lastPathComponent))
+                try fileManager.copyItem(
+                    at: child,
+                    to: destination.appendingPathComponent(Self.opaqueBundleName(child.lastPathComponent))
+                )
             }
         }
     }
 
     private static func opaqueBundleName(_ name: String) -> String {
-        let suffixes = [".app", ".appex", ".framework", ".xctest"]
+        // zsign recursively finds nested bundles by directory suffix and, in
+        // the pinned implementation, collects every regular file ending in
+        // `.dylib` from anywhere in the tree. Make both opaque while signing.
+        let suffixes = [".app", ".appex", ".framework", ".xctest", ".dylib"]
         return suffixes.contains(where: { name.hasSuffix($0) }) ? name + opaqueBundleSuffix : name
     }
 

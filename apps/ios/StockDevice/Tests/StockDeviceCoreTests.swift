@@ -514,6 +514,7 @@ struct StockDeviceCoreTests {
                 "SinfReplicationPaths": ["Frameworks/Lib.framework/SC_Info/Lib.sinf", "Watch/SC_Info/Test.sinf"],
             ]).write(to: targetApp.appendingPathComponent("SC_Info/Manifest.plist"))
             try machO(true).write(to: targetApp.appendingPathComponent("Frameworks/Lib.framework/Lib"))
+            try Data("dylib-bytes".utf8).write(to: targetApp.appendingPathComponent("Frameworks/libswiftExample.dylib"))
             try Data("watch".utf8).write(to: targetApp.appendingPathComponent("Watch/Test.watchkitapp"))
             let targetIPA = root.appendingPathComponent("Target.ipa")
             try FileManager.default.zipItem(at: targetRoot, to: targetIPA, shouldKeepParent: false)
@@ -532,6 +533,7 @@ struct StockDeviceCoreTests {
             let embedded = helperWithPayload.appendingPathComponent("EmbeddedPayload/Test")
             check(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Frameworks/Lib.framework.fpbundle/Lib").path), "nested framework encoded")
             check(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Frameworks/Lib.framework.fpbundle/SC_Info/Lib.sinf").path), "nested SINF replicated")
+            check(FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Frameworks/libswiftExample.dylib.fpbundle").path), "dylib encoded for signer")
             check(!FileManager.default.fileExists(atPath: embedded.appendingPathComponent("Watch").path), "watch payload removed")
             let embeddedExecutable = try Data(contentsOf: embedded.appendingPathComponent("Test"))
             check(embeddedExecutable == targetExecutable, "embedded executable remains byte-identical")
