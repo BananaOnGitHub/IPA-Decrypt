@@ -2,7 +2,7 @@
 
 **Branch:** `feature/phase1-stock-device-infrastructure`  
 **Base:** Phase 1 final at `fe76e0b`  
-**Current implementation:** pending dylib-opacity build  
+**Current implementation:** `d1df21d`  
 **Status:** helper-side FairPlay processing, embedding, protocol v2 and processing-method integration are implemented and built. **Physical decryption of an owned encrypted App Store IPA is the remaining proof gate.**
 
 ## 1. What is implemented
@@ -101,6 +101,7 @@ Codemagic:
 | `6b34c85c82ac2f3f70808b82` | `25965d5` | **success** | initial Phase 2 helper/backend build |
 | `6b34cbe6989fe6217d003ebb` | `a185fb9` | **success** | metadata-preserving helper output, 106,307,297 bytes |
 | `6b35a4353b6491a2f875a2c6` | `8e837e7` | **success** | latest artifact, 106,308,357 bytes, SHA-256 `060cd16e3998d4c4c517ba7bcf6326e4f8005ab882767c4729bcf20a4260b39c`; skips unreadable embedded SC_Info and restores originals |
+| `6b35f71f5028fde01504f0ef` | `d1df21d` | **success** | latest artifact, 106,308,385 bytes, SHA-256 `85b57bcea9dbb1e478fa6b5e25e1e565f0e2a1f8f22efcaec0e943efda787c13`; hides `.dylib` files from zsign and restores names in helper output |
 
 The refreshed unsigned IPA is copied to:
 
